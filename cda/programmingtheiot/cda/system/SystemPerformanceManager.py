@@ -26,21 +26,79 @@ from programmingtheiot.data.SystemPerformanceData import SystemPerformanceData
 
 class SystemPerformanceManager(object):
 	"""
-	Shell representation of class for student implementation.
-	
+	Manages collection of system performance telemetry (CPU and memory)
+	on a scheduled interval for the Constrained Device App (CDA).
+
 	"""
 
 	def __init__(self):
-		pass
+		"""
+		Constructor. Reads the poll rate and device location ID from the
+		configuration file and initializes the data message listener.
+		"""
+		configUtil = ConfigUtil()
+
+		self.pollRate = \
+			configUtil.getInteger( \
+				section = ConfigConst.CONSTRAINED_DEVICE, key = ConfigConst.POLL_CYCLES_KEY, defaultVal = ConfigConst.DEFAULT_POLL_CYCLES)
+
+		self.locationID = \
+			configUtil.getProperty( \
+				section = ConfigConst.CONSTRAINED_DEVICE, key = ConfigConst.DEVICE_LOCATION_ID_KEY, defaultVal = ConfigConst.NOT_SET)
+
+		if self.pollRate <= 0:
+			self.pollRate = ConfigConst.DEFAULT_POLL_CYCLES
+
+		self.dataMsgListener = None
+
+		self.scheduler = BackgroundScheduler()
+		self.scheduler.add_job( \
+			self.handleTelemetry, 'interval', seconds = self.pollRate, \
+			max_instances = 2, coalesce = True, misfire_grace_time = 15)
+
+		self.cpuUtilTask = SystemCpuUtilTask()
+		self.memUtilTask = SystemMemUtilTask()
 
 	def handleTelemetry(self):
-		pass
-		
+		"""
+		Polls the CPU and memory utilization tasks and logs their values.
+		Invoked by the scheduler on the configured poll interval.
+		"""
+		cpuUtilPct = self.cpuUtilTask.getTelemetryValue()
+		memUtilPct = self.memUtilTask.getTelemetryValue()
+
+		logging.debug('CPU utilization is %s percent, and memory utilization is %s percent.', str(cpuUtilPct), str(memUtilPct))
+
 	def setDataMessageListener(self, listener: IDataMessageListener) -> bool:
-		pass
-	
+		"""
+		Sets the data message listener for this manager.
+		"""
+		if listener:
+			self.dataMsgListener = listener
+			return True
+
+		return False
+
 	def startManager(self):
-		pass
-		
+		"""
+		Starts the manager and its scheduler so telemetry is collected on the poll interval.
+		"""
+		logging.info("Starting SystemPerformanceManager...")
+
+		if not self.scheduler.running:
+			self.scheduler.start()
+			logging.info("Started SystemPerformanceManager.")
+		else:
+			logging.warning("SystemPerformanceManager scheduler already started. Ignoring.")
+
 	def stopManager(self):
-		pass
+		"""
+		Stops the manager and shuts down its scheduler.
+		"""
+		logging.info("Stopping SystemPerformanceManager...")
+
+		try:
+			self.scheduler.shutdown()
+			logging.info("Stopped SystemPerformanceManager.")
+		except:
+			logging.warning("SystemPerformanceManager scheduler already stopped. Ignoring.")

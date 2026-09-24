@@ -13,17 +13,25 @@
 import logging
 import psutil
 
+import programmingtheiot.common.ConfigConst as ConfigConst
+
 from programmingtheiot.cda.system.BaseSystemUtilTask import BaseSystemUtilTask
 
 class SystemMemUtilTask(BaseSystemUtilTask):
 	"""
-	Shell representation of class for student implementation.
+	System utilization task that retrieves the current system (virtual) memory utilization via psutil.
 	
 	"""
 
 	def __init__(self):
-		pass
-	
+		"""
+		Constructor. Initializes the base task with the memory utilization name and type.
+		"""
+		super(SystemMemUtilTask, self).__init__(name = ConfigConst.MEM_UTIL_NAME, typeID = ConfigConst.MEM_UTIL_TYPE)
+
 	def getTelemetryValue(self) -> float:
-		pass
+		"""
+		Returns the current system memory utilization percentage.
+		"""
+		return psutil.virtual_memory().percent
 		
