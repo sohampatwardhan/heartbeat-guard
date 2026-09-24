@@ -19,14 +19,27 @@ class BaseSystemUtilTask():
 	"""
 	
 	def __init__(self, name = ConfigConst.NOT_SET, typeID = ConfigConst.DEFAULT_SENSOR_TYPE):
-		pass
-	
+		"""
+		Constructor. Stores the task name and type ID.
+		"""
+		self.name = name
+		self.typeID = typeID
+
 	def getName(self) -> str:
-		pass
-	
+		"""
+		Returns the name of this telemetry task.
+		"""
+		return self.name
+
 	def getTypeID(self) -> int:
-		pass
-	
+		"""
+		Returns the type ID of this telemetry task.
+		"""
+		return self.typeID
+
 	def getTelemetryValue(self) -> float:
+		"""
+		Template method - overridden by each subclass to return its telemetry value.
+		"""
 		pass
 	

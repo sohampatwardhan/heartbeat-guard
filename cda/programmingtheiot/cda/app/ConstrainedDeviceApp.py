@@ -20,6 +20,8 @@ import programmingtheiot.common.ConfigConst as ConfigConst
 
 from programmingtheiot.common.ConfigUtil import ConfigUtil
 
+from programmingtheiot.cda.system.SystemPerformanceManager import SystemPerformanceManager
+
 logging.basicConfig(format = '%(asctime)s:%(name)s:%(levelname)s:%(message)s', level = logging.DEBUG)
 
 class ConstrainedDeviceApp():
@@ -35,9 +37,9 @@ class ConstrainedDeviceApp():
 		@param path The name of the resource to apply to the URI.
 		"""
 		logging.info("Initializing CDA...")
-		
-		# TODO: implementation here
-		
+
+		self.sysPerfMgr = SystemPerformanceManager()
+
 		self.isStarted = False
 
 	def isAppStarted(self) -> bool:
@@ -51,9 +53,11 @@ class ConstrainedDeviceApp():
 		
 		"""
 		logging.info("Starting CDA...")
-		
-		# TODO: implementation here
-		
+
+		self.sysPerfMgr.startManager()
+
+		self.isStarted = True
+
 		logging.info("CDA started.")
 
 	def stopApp(self, code: int):
@@ -62,8 +66,10 @@ class ConstrainedDeviceApp():
 		
 		"""
 		logging.info("CDA stopping...")
-		
-		# TODO: implementation here
+
+		self.sysPerfMgr.stopManager()
+
+		self.isStarted = False
 		
 		logging.info("CDA stopped with exit code %s.", str(code))
 		
