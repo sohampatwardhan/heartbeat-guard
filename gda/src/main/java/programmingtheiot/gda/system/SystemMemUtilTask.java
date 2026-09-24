@@ -16,30 +16,35 @@ import java.lang.management.MemoryUsage;
 
 import programmingtheiot.common.ConfigConst;
 
-/**
- * Shell representation of class for student implementation.
- * 
- */
+/** System utilization task that retrieves JVM heap memory utilization. */
 public class SystemMemUtilTask extends BaseSystemUtilTask
 {
 	// constructors
-	
-	/**
-	 * Default.
-	 * 
-	 */
+
+	/** Default constructor. */
 	public SystemMemUtilTask()
 	{
-		super(ConfigConst.NOT_SET, ConfigConst.DEFAULT_TYPE_ID);
+		super(ConfigConst.MEM_UTIL_NAME, ConfigConst.MEM_UTIL_TYPE);
 	}
-	
-	
+
+
 	// public methods
-	
+
+	/**
+	 * Retrieves the current JVM heap memory usage and calculates the utilization percentage.
+	 * 
+	 * @return float
+	 */
 	@Override
 	public float getTelemetryValue()
 	{
-		return 0.0f;
+		MemoryUsage memUsage = ManagementFactory.getMemoryMXBean().getHeapMemoryUsage();
+		double memUsed = (double) memUsage.getUsed();
+		double memMax  = (double) memUsage.getMax();
+
+		double memUtil = (memUsed / memMax) * 100.0d;
+
+		return (float) memUtil;
 	}
 	
 }

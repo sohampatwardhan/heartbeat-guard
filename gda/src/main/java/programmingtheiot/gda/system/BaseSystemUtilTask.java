@@ -16,7 +16,9 @@ import java.util.logging.Logger;
 import programmingtheiot.common.ConfigConst;
 
 /**
- *
+ * Abstract base class for system utilization telemetry tasks (e.g., CPU
+ * and memory). Stores the task name and type ID, and defines the template
+ * method sub-classes implement to retrieve their telemetry value.
  */
 public abstract class BaseSystemUtilTask
 {
@@ -32,18 +34,35 @@ public abstract class BaseSystemUtilTask
 	private int    typeID = ConfigConst.DEFAULT_TYPE_ID;
 	
 	// constructors
-	
+
+	/**
+	 * Constructor.
+	 *
+	 * @param name The name of this task (ignored if null).
+	 * @param typeID The type ID of this task.
+	 */
 	public BaseSystemUtilTask(String name, int typeID)
 	{
 		super();
+
+		if (name != null) {
+			this.name = name;
+		}
+
+		this.typeID = typeID;
 	}
 	
 	
 	// public methods
-	
+
+	/**
+	 * Returns the name of the system utilization task.
+	 *
+	 * @return String
+	 */
 	public String getName()
 	{
-		return null;
+		return this.name;
 	}
 	
 	/**
@@ -53,7 +72,7 @@ public abstract class BaseSystemUtilTask
 	 */
 	public int getTypeID()
 	{
-		return 0;
+		return this.typeID;
 	}
 	
 	/**
