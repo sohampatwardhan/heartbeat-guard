@@ -12,34 +12,40 @@
 package programmingtheiot.gda.system;
 
 import java.lang.management.ManagementFactory;
+import java.lang.management.OperatingSystemMXBean;
 
 import programmingtheiot.common.ConfigConst;
 
 
-/**
- * Shell representation of class for student implementation.
- * 
- */
+/** System utilization task that retrieves the system CPU load. */
 public class SystemCpuUtilTask extends BaseSystemUtilTask
 {
 	// constructors
-	
-	/**
-	 * Default.
-	 * 
-	 */
+
+	/** Default constructor. */
 	public SystemCpuUtilTask()
 	{
-		super(ConfigConst.NOT_SET, ConfigConst.DEFAULT_TYPE_ID);
+		super(ConfigConst.CPU_UTIL_NAME, ConfigConst.CPU_UTIL_TYPE);
 	}
-	
-	
+
+
 	// public methods
-	
+
+	/**
+	 * Returns the system load average for the last minute, as reported
+	 * by OperatingSystemMXBean.
+	 * 
+	 * Returns a negative value if unavailable on this platform.
+	 *
+	 * @return float
+	 */
 	@Override
 	public float getTelemetryValue()
 	{
-		return 0.0f;
+		OperatingSystemMXBean mxBean = ManagementFactory.getOperatingSystemMXBean();
+		double cpuUtil = mxBean.getSystemLoadAverage();
+
+		return (float) cpuUtil;
 	}
 	
 }
