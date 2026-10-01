@@ -82,7 +82,7 @@ class SensorAdapterManager(object):
 			sensorData = adapter.generateTelemetry()
 			sensorData.setLocationID(self.locationID)
 
-			logging.debug('Generated %s data: %s', adapter.getName(), str(sensorData))
+			logging.info('Generated %s data: %s', adapter.getName(), str(sensorData))
 
 			if self.dataMsgListener:
 				self.dataMsgListener.handleSensorMessage(sensorData)

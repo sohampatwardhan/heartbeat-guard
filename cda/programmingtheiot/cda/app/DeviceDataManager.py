@@ -199,7 +199,7 @@ class DeviceDataManager(IDataMessageListener):
 		@return bool True if processed; False if invalid.
 		"""
 		if data:
-			logging.debug("Incoming sensor data received (from sensor manager): " + str(data))
+			logging.info("Incoming sensor data received (from sensor manager): " + str(data))
 
 			self.sensorDataCache[data.getName()] = data
 			self._handleSensorDataAnalysis(data = data)
