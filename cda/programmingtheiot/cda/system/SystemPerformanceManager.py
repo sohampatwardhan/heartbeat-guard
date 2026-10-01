@@ -61,13 +61,22 @@ class SystemPerformanceManager(object):
 
 	def handleTelemetry(self):
 		"""
-		Polls the CPU and memory utilization tasks and logs their values.
+		Polls the CPU and memory utilization tasks, logs their values, and
+		passes them to the data message listener as SystemPerformanceData.
 		Invoked by the scheduler on the configured poll interval.
 		"""
 		cpuUtilPct = self.cpuUtilTask.getTelemetryValue()
 		memUtilPct = self.memUtilTask.getTelemetryValue()
 
 		logging.debug('CPU utilization is %s percent, and memory utilization is %s percent.', str(cpuUtilPct), str(memUtilPct))
+
+		sysPerfData = SystemPerformanceData()
+		sysPerfData.setLocationID(self.locationID)
+		sysPerfData.setCpuUtilization(cpuUtilPct)
+		sysPerfData.setMemoryUtilization(memUtilPct)
+
+		if self.dataMsgListener:
+			self.dataMsgListener.handleSystemPerformanceMessage(data = sysPerfData)
 
 	def setDataMessageListener(self, listener: IDataMessageListener) -> bool:
 		"""
