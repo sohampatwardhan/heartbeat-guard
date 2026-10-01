@@ -1,14 +1,14 @@
 #####
-# 
+#
 # This class is part of the Programming the Internet of Things
 # project, and is available via the MIT License, which can be
 # found in the LICENSE file at the top level of this repository.
-# 
+#
 # You may find it more helpful to your design to adjust the
 # functionality, constants and interfaces (if there are any)
 # provided within in order to meet the needs of your specific
 # Programming the Internet of Things project.
-# 
+#
 
 import argparse
 import logging
@@ -20,41 +20,43 @@ import programmingtheiot.common.ConfigConst as ConfigConst
 
 from programmingtheiot.common.ConfigUtil import ConfigUtil
 
-from programmingtheiot.cda.system.SystemPerformanceManager import SystemPerformanceManager
+from programmingtheiot.cda.app.DeviceDataManager import DeviceDataManager
 
 logging.basicConfig(format = '%(asctime)s:%(name)s:%(levelname)s:%(message)s', level = logging.DEBUG)
 
 class ConstrainedDeviceApp():
 	"""
-	Definition of the ConstrainedDeviceApp class.
-	
+	Definition of the ConstrainedDeviceApp class. Owns a DeviceDataManager
+	and starts / stops it with the application.
+
 	"""
-	
+
 	def __init__(self):
 		"""
-		Initialization of class.
-		
-		@param path The name of the resource to apply to the URI.
+		Initialization of class. Creates the DeviceDataManager.
 		"""
 		logging.info("Initializing CDA...")
 
-		self.sysPerfMgr = SystemPerformanceManager()
+		self.dataMgr = DeviceDataManager()
 
 		self.isStarted = False
 
 	def isAppStarted(self) -> bool:
 		"""
+		Returns True if the CDA has been started and not yet stopped.
+
+		@return bool
 		"""
 		return self.isStarted
 
 	def startApp(self):
 		"""
 		Start the CDA. Calls startManager() on the device data manager instance.
-		
+
 		"""
 		logging.info("Starting CDA...")
 
-		self.sysPerfMgr.startManager()
+		self.dataMgr.startManager()
 
 		self.isStarted = True
 
@@ -63,25 +65,27 @@ class ConstrainedDeviceApp():
 	def stopApp(self, code: int):
 		"""
 		Stop the CDA. Calls stopManager() on the device data manager instance.
-		
+
+		@param code The exit code to log.
 		"""
 		logging.info("CDA stopping...")
 
-		self.sysPerfMgr.stopManager()
+		self.dataMgr.stopManager()
 
 		self.isStarted = False
-		
+
 		logging.info("CDA stopped with exit code %s.", str(code))
-		
+
 def main():
 	"""
 	Main function definition for running client as application.
-	
-	Current implementation runs for 65 seconds then exits.
+
+	Current implementation runs for 65 seconds then exits, unless
+	runForever is enabled in the configuration.
 	"""
 	argParser = argparse.ArgumentParser( \
 		description = 'CDA used for generating telemetry - Programming the IoT.')
-	
+
 	argParser.add_argument('-c', '--configFile', help = 'Optional custom configuration file for the CDA.')
 
 	configFile = None
@@ -112,13 +116,13 @@ def main():
 			# sleep ~5 seconds every loop
 			while (True):
 				sleep(5)
-			
+
 		else:
 			# run CDA for ~65 seconds then exit
 			if (cda.isAppStarted()):
 				sleep(65)
 				cda.stopApp(0)
-			
+
 	except KeyboardInterrupt:
 		logging.warning('Keyboard interruption for CDA. Exiting.')
 
@@ -141,6 +145,6 @@ def main():
 if __name__ == '__main__':
 	"""
 	Attribute definition for when invoking as app via command line
-	
+
 	"""
 	main()
