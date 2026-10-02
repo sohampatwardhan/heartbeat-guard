@@ -1,0 +1,47 @@
+name: CDA CI
+
+on:
+  push:
+    branches: [default, 'labmodule*']
+  pull_request:
+    branches: [default]
+  workflow_dispatch:
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    env:
+      # Same import roots as .vscode/settings.json.
+      PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/tests
+      # Unit test modules for components not yet implemented (later lab modules).
+      # Remove an entry once its lab is done so the test starts gating merges.
+      PENDING_TESTS: >-
+        tests.unit.data.test_DataUtil
+        tests.unit.data.test_DataIntegration
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      # Each module runs in its own process: ConfigUtilCustom swaps the
+      # ConfigUtil singleton's config, which breaks other tests sharing a process.
+      - name: Run unit tests
+        run: |
+          status=0
+          for f in $(find tests/unit -name 'test_*.py' | sort); do
+            module=$(echo "${f%.py}" | tr / .)
+            if [[ " $PENDING_TESTS " == *" $module "* ]]; then
+              echo "::notice::Skipping $module (pending lab module)"
+              continue
+            fi
+            echo "::group::$module"
+            python -m unittest -v "$module" || { status=1; echo "::error::$module failed"; }
+            echo "::endgroup::"
+          done
+          exit $status
