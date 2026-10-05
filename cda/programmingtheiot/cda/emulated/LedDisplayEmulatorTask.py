@@ -21,16 +21,62 @@ from pisense import SenseHAT
 
 class LedDisplayEmulatorTask(BaseActuatorSimTask):
 	"""
-	Shell representation of class for student implementation.
-	
+	Emulated LED display actuator. ON scrolls the command's state data
+	across the SenseHAT LED matrix (via pisense); OFF clears the matrix.
+
 	"""
 
 	def __init__(self):
-		pass
+		"""
+		Constructor. Configures the LED display name, type ID, and simple
+		name, then creates the SenseHAT instance in emulation mode when
+		enableEmulator is True in the ConstrainedDevice configuration section
+		(otherwise pisense talks directly to the SenseHAT hardware).
+		"""
+		super( \
+			LedDisplayEmulatorTask, self).__init__( \
+				name = ConfigConst.LED_ACTUATOR_NAME, \
+				typeID = ConfigConst.LED_DISPLAY_ACTUATOR_TYPE, \
+				simpleName = "LED_Display")
+
+		enableEmulation = \
+			ConfigUtil().getBoolean( \
+				section = ConfigConst.CONSTRAINED_DEVICE, key = ConfigConst.ENABLE_EMULATOR_KEY)
+
+		self.sh = SenseHAT(emulate = enableEmulation)
 
 	def _activateActuator(self, val: float = ConfigConst.DEFAULT_VAL, stateData: str = None) -> int:
-		pass
+		"""
+		Scrolls 'stateData' across the LED matrix. Blocks until the text
+		finishes scrolling.
+
+		@param val Unused.
+		@param stateData The text to display.
+		@return int 0 on success; -1 if no LED screen is available or there
+		is no text to display.
+		"""
+		if not stateData:
+			logging.warning("No state data to display on the SenseHAT LED screen.")
+			return -1
+
+		if self.sh.screen:
+			self.sh.screen.scroll_text(stateData, size = 8)
+			return 0
+		else:
+			logging.warning("No SenseHAT LED screen instance to write.")
+			return -1
 
 	def _deactivateActuator(self, val: float = ConfigConst.DEFAULT_VAL, stateData: str = None) -> int:
-		pass
-	
+		"""
+		Clears the LED matrix.
+
+		@param val Unused.
+		@param stateData Unused.
+		@return int 0 on success; -1 if no LED screen is available.
+		"""
+		if self.sh.screen:
+			self.sh.screen.clear()
+			return 0
+		else:
+			logging.warning("No SenseHAT LED screen instance to clear / close.")
+			return -1
