@@ -45,3 +45,93 @@ jobs:
             echo "::endgroup::"
           done
           exit $status
+
+  # Lab Module 04: runs the SenseHAT emulator integration tests against a
+  # headless Sense-Emu GUI on a virtual X display (Xvfb).
+  emulator-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/tests
+      DISPLAY: ':99'
+      EMULATOR_TESTS: >-
+        tests.integration.emulated.test_SenseHatEmulatorQuick
+        tests.integration.emulated.test_HumidityEmulatorTask
+        tests.integration.emulated.test_PressureEmulatorTask
+        tests.integration.emulated.test_TemperatureEmulatorTask
+        tests.integration.emulated.test_HumidifierEmulatorTask
+        tests.integration.emulated.test_HvacEmulatorTask
+        tests.integration.emulated.test_LedDisplayEmulatorTask
+        tests.integration.emulated.test_SensorEmulatorManager
+        tests.integration.emulated.test_ActuatorEmulatorManager
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          cache: pip
+
+      # GTK 3 + GObject introspection for the Sense-Emu GUI, and headers to build PyGObject / pycairo.
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            xvfb pkg-config libcairo2-dev libgirepository-2.0-dev gir1.2-gtk-3.0
+
+      # pisense 0.2 still imports pkg_resources, which setuptools 81 removed.
+      - name: Install dependencies
+        run: pip install -r requirements.txt pycairo pygobject 'setuptools<81'
+
+      # PIOT-CFG-04-001 patches for current numpy (tostring removed) and Pillow (textsize removed).
+      - name: Patch sense-emu and pisense
+        run: |
+          python - <<'PY'
+          import sysconfig
+          from pathlib import Path
+
+          site = Path(sysconfig.get_paths()['purelib'])
+          patches = [
+              (site / 'sense_emu' / 'gui.py',
+               'rgb_array.tostring()', 'rgb_array.tobytes()'),
+              (site / 'pisense' / 'anim.py',
+               'width, height = draw.textsize(text, f, spacing=1)',
+               'left, top, width, height = draw.textbbox((0, 0), text, f, spacing=1)'),
+          ]
+          for path, old, new in patches:
+              src = path.read_text()
+              assert src.count(old) == 1, f'{path}: patch target not found'
+              path.write_text(src.replace(old, new))
+              print(f'patched {path}')
+          PY
+
+      - name: Start Sense-Emu GUI on a virtual display
+        run: |
+          Xvfb "$DISPLAY" -screen 0 1280x1024x24 &
+          sleep 2
+          sense_emu_gui > sense_emu_gui.log 2>&1 &
+          for i in $(seq 1 30); do
+            [ -e /tmp/rpi-sense-emu-screen ] && [ -e /tmp/rpi-sense-emu-humidity ] && break
+            sleep 1
+          done
+          ls -l /tmp/rpi-sense-emu-* || { cat sense_emu_gui.log; exit 1; }
+
+      # Only on the runner: the committed config keeps the simulators as the default.
+      - name: Enable the emulator in PiotConfig.props
+        run: |
+          sed -i 's/^enableEmulator *= *False/enableEmulator   = True/' config/PiotConfig.props
+          grep -n '^enableEmulator' config/PiotConfig.props
+
+      - name: Run emulator integration tests
+        run: |
+          status=0
+          for module in $EMULATOR_TESTS; do
+            echo "::group::$module"
+            python -m unittest -v "$module" || { status=1; echo "::error::$module failed"; }
+            echo "::endgroup::"
+          done
+          exit $status
+
+      - name: Sense-Emu GUI log
+        if: always()
+        run: cat sense_emu_gui.log || true
