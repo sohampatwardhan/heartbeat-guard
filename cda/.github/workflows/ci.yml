@@ -74,6 +74,7 @@ jobs:
 
       # GTK 3 + GObject introspection for the Sense-Emu GUI, and headers to build PyGObject / pycairo.
       - name: Install system packages
+        timeout-minutes: 5
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -81,6 +82,7 @@ jobs:
 
       # pisense 0.2 still imports pkg_resources, which setuptools 81 removed.
       - name: Install dependencies
+        timeout-minutes: 8
         run: pip install -r requirements.txt pycairo pygobject 'setuptools<81'
 
       # PIOT-CFG-04-001 patches for current numpy (tostring removed) and Pillow (textsize removed).
@@ -105,11 +107,14 @@ jobs:
               print(f'patched {path}')
           PY
 
+      # Background processes are detached with their output redirected, so they don't hold
+      # the step's output pipe open (which would keep the step running indefinitely).
       - name: Start Sense-Emu GUI on a virtual display
+        timeout-minutes: 2
         run: |
-          Xvfb "$DISPLAY" -screen 0 1280x1024x24 &
+          setsid nohup Xvfb "$DISPLAY" -screen 0 1280x1024x24 > xvfb.log 2>&1 < /dev/null &
           sleep 2
-          sense_emu_gui > sense_emu_gui.log 2>&1 &
+          setsid nohup sense_emu_gui > sense_emu_gui.log 2>&1 < /dev/null &
           for i in $(seq 1 30); do
             [ -e /tmp/rpi-sense-emu-screen ] && [ -e /tmp/rpi-sense-emu-humidity ] && break
             sleep 1
@@ -123,15 +128,18 @@ jobs:
           grep -n '^enableEmulator' config/PiotConfig.props
 
       - name: Run emulator integration tests
+        timeout-minutes: 12
         run: |
           status=0
           for module in $EMULATOR_TESTS; do
             echo "::group::$module"
-            python -m unittest -v "$module" || { status=1; echo "::error::$module failed"; }
+            timeout 300 python -m unittest -v "$module" || { status=1; echo "::error::$module failed (exit $?)"; }
             echo "::endgroup::"
           done
           exit $status
 
-      - name: Sense-Emu GUI log
+      - name: Sense-Emu GUI and Xvfb logs
         if: always()
-        run: cat sense_emu_gui.log || true
+        run: |
+          cat sense_emu_gui.log || true
+          cat xvfb.log || true
