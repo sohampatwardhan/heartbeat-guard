@@ -21,12 +21,42 @@ from pisense import SenseHAT
 
 class TemperatureSensorEmulatorTask(BaseSensorSimTask):
 	"""
-	Shell representation of class for student implementation.
-	
+	Emulated temperature sensor. Reads the current temperature value from the
+	SenseHAT (via pisense) on each telemetry call, either from the Sense-Emu
+	emulator or from real SenseHAT hardware, depending on the configured
+	enableEmulator flag.
+
 	"""
 
-	def __init__(self, dataSet = None):
-		pass
-	
+	def __init__(self):
+		"""
+		Constructor. Configures the temperature sensor name and type ID, then
+		creates the SenseHAT instance in emulation mode when enableEmulator
+		is True in the ConstrainedDevice configuration section (otherwise
+		pisense talks directly to the SenseHAT hardware).
+		"""
+		super( \
+			TemperatureSensorEmulatorTask, self).__init__( \
+				name = ConfigConst.TEMP_SENSOR_NAME, \
+				typeID = ConfigConst.TEMP_SENSOR_TYPE)
+
+		enableEmulation = \
+			ConfigUtil().getBoolean( \
+				section = ConfigConst.CONSTRAINED_DEVICE, key = ConfigConst.ENABLE_EMULATOR_KEY)
+
+		self.sh = SenseHAT(emulate = enableEmulation)
+
 	def generateTelemetry(self) -> SensorData:
-		pass
+		"""
+		Creates a new SensorData instance with the current temperature reading
+		from the SenseHAT and stores it as the latest reading.
+
+		@return SensorData
+		"""
+		sensorData = SensorData(name = self.getName(), typeID = self.getTypeID())
+		sensorVal  = self.sh.environ.temperature
+
+		sensorData.setValue(sensorVal)
+		self.latestSensorData = sensorData
+
+		return sensorData

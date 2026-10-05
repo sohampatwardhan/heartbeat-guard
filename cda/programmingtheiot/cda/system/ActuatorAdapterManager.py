@@ -12,6 +12,8 @@
 
 import logging
 
+from importlib import import_module
+
 import programmingtheiot.common.ConfigConst as ConfigConst
 from programmingtheiot.common.ConfigUtil import ConfigUtil
 from programmingtheiot.common.IDataMessageListener import IDataMessageListener
@@ -26,8 +28,9 @@ class ActuatorAdapterManager(object):
 	Manages the CDA's actuator tasks. Validates incoming ActuatorData
 	commands (not a response, and addressed to this device's location ID),
 	dispatches each to the matching actuator by type ID, and passes the
-	resulting response to the IDataMessageListener. Currently manages
-	simulated actuators only.
+	resulting response to the IDataMessageListener. Uses simulated
+	actuators, or SenseHAT emulator actuators (humidifier, HVAC, and LED
+	display) when enableEmulator is True.
 
 	"""
 
@@ -110,7 +113,9 @@ class ActuatorAdapterManager(object):
 	def _initEnvironmentalActuationTasks(self):
 		"""
 		Creates the humidifier and HVAC simulator tasks when not using the
-		emulator, and logs which mode is active.
+		emulator. When using the emulator, dynamically loads the humidifier,
+		HVAC, and LED display SenseHAT emulator tasks, so pisense is only
+		imported in that mode.
 		"""
 		if not self.useEmulator:
 			logging.info("ActuatorAdapterManager using simulated actuators.")
@@ -118,4 +123,16 @@ class ActuatorAdapterManager(object):
 			self.humidifierActuator = HumidifierActuatorSimTask()
 			self.hvacActuator = HvacActuatorSimTask()
 		else:
-			logging.info("ActuatorAdapterManager emulator mode enabled; actuator emulators are added in Lab Module 04.")
+			logging.info("ActuatorAdapterManager using SenseHAT emulator actuators.")
+
+			hueModule = import_module('programmingtheiot.cda.emulated.HumidifierEmulatorTask', 'HumidifierEmulatorTask')
+			hueClazz  = getattr(hueModule, 'HumidifierEmulatorTask')
+			self.humidifierActuator = hueClazz()
+
+			hveModule = import_module('programmingtheiot.cda.emulated.HvacEmulatorTask', 'HvacEmulatorTask')
+			hveClazz  = getattr(hveModule, 'HvacEmulatorTask')
+			self.hvacActuator       = hveClazz()
+
+			leModule  = import_module('programmingtheiot.cda.emulated.LedDisplayEmulatorTask', 'LedDisplayEmulatorTask')
+			leClazz   = getattr(leModule, 'LedDisplayEmulatorTask')
+			self.ledDisplayActuator = leClazz()

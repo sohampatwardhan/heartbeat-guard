@@ -12,6 +12,8 @@
 
 import logging
 
+from importlib import import_module
+
 from apscheduler.schedulers.background import BackgroundScheduler
 
 import programmingtheiot.common.ConfigConst as ConfigConst
@@ -29,7 +31,8 @@ class SensorAdapterManager(object):
 	Manages the CDA's sensor tasks. On each poll cycle (via APScheduler) it
 	generates humidity, pressure, and temperature telemetry, tags each
 	reading with the device location ID, and forwards it to the
-	IDataMessageListener. Currently manages simulated sensors only.
+	IDataMessageListener. Uses simulated sensors, or SenseHAT emulator
+	sensors when enableEmulator is True.
 
 	"""
 
@@ -134,9 +137,11 @@ class SensorAdapterManager(object):
 
 	def _initEnvironmentalSensorTasks(self):
 		"""
-		Reads the configured floor / ceiling for each sensor type and, when
-		not using the emulator, generates a daily data set for each and
-		creates the humidity, pressure, and temperature simulator tasks.
+		Creates the humidity, pressure, and temperature sensor tasks. When
+		not using the emulator, reads the configured floor / ceiling for each
+		sensor type, generates a daily data set for each, and creates the
+		simulator tasks. When using the emulator, dynamically loads the
+		SenseHAT emulator tasks, so pisense is only imported in that mode.
 		"""
 		humidityFloor   = \
 			self.configUtil.getFloat( \
@@ -176,4 +181,16 @@ class SensorAdapterManager(object):
 			self.pressureAdapter = PressureSensorSimTask(dataSet = pressureData)
 			self.tempAdapter     = TemperatureSensorSimTask(dataSet = tempData)
 		else:
-			logging.info("Emulator mode enabled; sensor emulators are added in Lab Module 04.")
+			logging.info("SensorAdapterManager using SenseHAT emulator sensors.")
+
+			heModule = import_module('programmingtheiot.cda.emulated.HumiditySensorEmulatorTask', 'HumiditySensorEmulatorTask')
+			heClazz  = getattr(heModule, 'HumiditySensorEmulatorTask')
+			self.humidityAdapter = heClazz()
+
+			peModule = import_module('programmingtheiot.cda.emulated.PressureSensorEmulatorTask', 'PressureSensorEmulatorTask')
+			peClazz  = getattr(peModule, 'PressureSensorEmulatorTask')
+			self.pressureAdapter = peClazz()
+
+			teModule = import_module('programmingtheiot.cda.emulated.TemperatureSensorEmulatorTask', 'TemperatureSensorEmulatorTask')
+			teClazz  = getattr(teModule, 'TemperatureSensorEmulatorTask')
+			self.tempAdapter     = teClazz()
