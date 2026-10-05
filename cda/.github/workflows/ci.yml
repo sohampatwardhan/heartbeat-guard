@@ -115,11 +115,13 @@ jobs:
           setsid nohup Xvfb "$DISPLAY" -screen 0 1280x1024x24 > xvfb.log 2>&1 < /dev/null &
           sleep 2
           setsid nohup sense_emu_gui > sense_emu_gui.log 2>&1 < /dev/null &
+          # sense-emu shares its state via files in /dev/shm (Linux), falling back to /tmp.
+          shm=/dev/shm; [ -d "$shm" ] || shm=/tmp
           for i in $(seq 1 30); do
-            [ -e /tmp/rpi-sense-emu-screen ] && [ -e /tmp/rpi-sense-emu-humidity ] && break
+            [ -e "$shm/rpi-sense-emu-screen" ] && [ -e "$shm/rpi-sense-emu-humidity" ] && break
             sleep 1
           done
-          ls -l /tmp/rpi-sense-emu-* || { cat sense_emu_gui.log; exit 1; }
+          ls -l "$shm"/rpi-sense-emu-* || { cat sense_emu_gui.log; exit 1; }
 
       # Only on the runner: the committed config keeps the simulators as the default.
       - name: Enable the emulator in PiotConfig.props
