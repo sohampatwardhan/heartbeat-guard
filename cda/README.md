@@ -1,126 +1,593 @@
-# Programming the IoT - CDA Python Components
-This is the source repository for the Python components related to my Programming the Internet of Things book and Connected Devices IoT course. These are shell wrappers ONLY and are not a solution set (which is a separately repository, not yet released). For convenience to the reader, some basic functionality has already been implemented (such as much of the application [ConstrainedDeviceApp.py], the configuration logic, consts, interfaces, and test cases).
+# Programming the IoT: Constrained Device App (Python)
 
-Important notes on coding conventions in this repository:
- - Use of 'interfaces' (modules and classes beginning with 'I' followed by their proper name [e.g., IDataManager]):
-   - Python doesn't have 'interfaces'. In keeping with the OO-related design concepts of all code throughout my book and discussed in my class, along with my goal of maintaining design and naming parity between the CDA (Python) and GDA (Java), I chose to declare 'interface' modules and classes for the CDA (which follow the same convention built into the GDA's Java repository). While they largely serve no functional purpose, I find the explicit definition of 'interfaces' helpful in terms of describing expected derived type contracts. In Python, these classes are essentially treated as empty concrete 'base' classes. They're not necessary functionally, but are helpful when teaching OO design concepts in my course.
- - Naming conventions:
-   - Some of my naming conventions may not be considered 'Pythonic'. Where feasible, however, I do my best to follow the guidelines ('guidelines', not 'requirements') specified in [PEP-0008](https://peps.python.org/pep-0008/), and remain consistent with my conventions throughout the code base. Examples:
-     - Module names: I use CapWords for most module names. I find this easier to read* - partly because I'm accustomed to it. It's also easier for teaching when comparing functionality between the CDA and GDA. The exception within the CDA is for test cases, where the module name begins with 'test_' followed by the CapWords module name.
-     - Class names: I use CapWords.
-     - Function names: I use camelCase. Again, I find this easier to read* vs the convention that uses underscores to separate words.
-     - Variable names: These follow the same convention as function names, again, for readability*.
-     - *I recognize that the concept of 'readability' may be somewhat subjective.
-- Tests:
-  - The test path (tests) has two sub-directories - one for 'unit' tests, one for 'integration' tests. For the short term, th means that the path hierarchy differs slightly from the main source tree (under 'piot') due to the inclusion of 'unit' and 'integration' as parent paths for what is essentially a shared path convention as the main source tree. This allows the user to run all unit tests (and only unit tests) without bothering with setup and configuration for external components often necessary to run the integration tests.
-- Final notes:
-  - The code in this repository is largely comprised of shell classes that are designed to be implemented by the reader and are NOT solutions. These shell classes and their relationships respresent a notional design that aligns with the requirements listed in [Programming the IoT Requirements](https://github.com/orgs/programming-the-iot/projects/5). These requirements encapsulate the programming exercises presented in my book [Programming the Internet of Things: An Introduction to Building Integrated, Device to Cloud IoT Solutions](https://learning.oreilly.com/library/view/programming-the-internet/9781492081401).
+This is my implementation of the **Constrained Device Application (CDA)** for TELE 6530 Connected Devices at Northeastern University. The course follows Andrew King's book [Programming the Internet of Things](https://learning.oreilly.com/library/view/programming-the-internet/9781492081401/) (O'Reilly). The repository is a fork of the instructor's [cda-python-components](https://github.com/programming-the-iot/cda-python-components) shell project and is filled in one lab module at a time.
 
-## Links, Exercises, Updates, Errata, and Clarifications
+So far it covers **Lab Modules 01 to 04**: system performance monitoring, simulated sensors and actuators, and SenseHAT emulation through Sense-Emu and pisense.
 
-Please see the following links to access exercises, errata / clarifications, and the e-book:
- - [Programming the IoT Kanban Board](https://github.com/orgs/programming-the-iot/projects/1)
- - [Errata and Clarifications](https://labbenchstudios.com/programming-the-iot-book/programming-the-iot-1st-edition/)
- - [Programming the Internet of Things Book](https://learning.oreilly.com/library/view/programming-the-internet/9781492081401/)
+## Contents
 
-## How to use this repository
-If you're reading [Programming the Internet of Things: An Introduction to Building Integrated, Device to Cloud IoT Solutions](https://learning.oreilly.com/library/view/programming-the-internet/9781492081401), you'll see a tie-in with the exercises described in each chapter and this repository. Most of the code in the main src tree is NOT implemented by design. It's intended for you - as the reader of my book (and possibly a student in one of my IoT courses) - to implement by filling in the implementation details as you work through each exercise.
+- [Overview](#overview)
+- [Progress by lab module](#progress-by-lab-module)
+- [Architecture](#architecture)
+- [Setup](#setup)
+- [Running the CDA](#running-the-cda)
+- [Testing](#testing)
+- [Continuous integration](#continuous-integration)
+- [Repository layout](#repository-layout)
+- [Upstream attribution, references and license](#upstream-attribution-references-and-license)
 
-A solution set is available, although I haven't yet released it. Stay tuned for updates on this topic.
+## Overview
 
-## This repository aligns to exercises in Programming the Internet of Things
-These components are all written in Python3, and correlate to the exercises designed for the Constrained Device Application (CDA) specified in my book [Programming the Internet of Things: An Introduction to Building Integrated, Device to Cloud IoT Solutions](https://learning.oreilly.com/library/view/programming-the-internet/9781492081401).
+The Programming the IoT design has three parts:
 
-Since Python is also used for various cloud computing activities, there are other components that may be introduced as Cloud Service Functions (CSF) in the future, as they will share some of the common data management code written for the CDA exercises.
+* CDA (this repository, Python): runs on or near the device. It collects telemetry (sensor readings and its own CPU and memory use), does some simple analytics and drives the actuators.
+* GDA (Gateway Device Application, Java): collects and analyzes data from the CDA and sends commands back down. The two connect over MQTT and CoAP in later lab modules.
+* CSF (Cloud Service Functions): storage, analytics and visualization in the cloud.
 
-## How to navigate the directory structure for this repository
-This repository is comprised of the following top level paths:
-- [config](https://github.com/programming-the-iot/cda-python-components/blob/default/config): Contains basic configuration file(s).
-- [piot](https://github.com/programming-the-iot/cda-python-components/blob/default/piot): The top level of the 'Programming the IoT, or piot' project source code.
-- [tests](https://github.com/programming-the-iot/cda-python-components/blob/default/tests): The top level of the 'Programming the IoT, or piot' project tests.
-  - [unit](https://github.com/programming-the-iot/cda-python-components/blob/default/tests/unit): The unit test source tree for cda-python-components.
-  - [integration](https://github.com/programming-the-iot/cda-python-components/blob/default/tests/integration): The integration test source tree for cda-python-components.
-- [simTestData](https://github.com/programming-the-iot/cda-python-components/blob/default/simTestData): Contains sample simulated test data.
-  - This simulated test data was generated as part of my own solution to Lab Module 5 as part of the exercises referenced above. Keep in mind that these data are from my own solution, which will likely be different from your own.
+Up to Lab 04 the CDA runs on its own:
 
-Here are some other files at the top level that are important to review:
-- [requirements.txt](https://github.com/programming-the-iot/cda-python-components/blob/default/requirements.txt): The core library dependencies - use pip to install.
-- [requirements_cv.txt](https://github.com/programming-the-iot/cda-python-components/blob/default/requirements_cv.txt): The optional CV library dependencies - STILL BEING TESTED - use pip to install.
-- [README.md](https://github.com/programming-the-iot/cda-python-components/blob/default/README.md): This README.
-- [LICENSE](https://github.com/programming-the-iot/cda-python-components/blob/default/LICENSE): The repository's LICENSE file.
+1. Startup: `ConstrainedDeviceApp` creates a `DeviceDataManager`, which creates the three managers.
+2. System performance: `SystemPerformanceManager` reads CPU and memory utilization using `psutil`.
+3. Sensing: `SensorAdapterManager` reads humidity, pressure and temperature from the sensor tasks.
+4. Actuation: `ActuatorAdapterManager` passes commands to the HVAC, humidifier and (in emulator mode) LED display tasks.
+5. Analytics: `DeviceDataManager` turns the HVAC on when a temperature reading is outside `[triggerHvacTempFloor, triggerHvacTempCeiling]`, and off when it's back in range.
 
-Lastly, here are some 'dot' ('.{filename}') files pertaining to dev environment setup that you may find useful (or not - if so, just delete them after cloning the repo):
-- [.gitignore](https://github.com/programming-the-iot/cda-python-components/blob/default/.gitignore): The obligatory .gitignore that you should probably keep in place, with any additions that are relevant for your own cloned instance.
-- [.vscode](https://github.com/programming-the-iot/cda-python-components/blob/default/.vscode): The VS Code project configuration file directory (useful if you're using VS Code as your IDE).
-  - [launch.json](https://github.com/programming-the-iot/cda-python-components/blob/default/.vscode/launch.json): The default VS Code project debug launch configuration that may / may not be useful for your own cloned instance.
-  - [settings.json](https://github.com/programming-the-iot/cda-python-components/blob/default/.vscode/settings.json): The default VS Code project customizations configuration that may / may not be useful for your own cloned instance.
-- [.project](https://github.com/programming-the-iot/cda-python-components/blob/default/.project): The default Eclipse IDE project configuration file that may / may not be useful for your own cloned instance. Note that using this file to help create your Eclipse IDE project will result in the project name 'piot-cda-python-components' (which can be changed, of course).
-- [.pydevproject](https://github.com/programming-the-iot/cda-python-components/blob/default/.pydevproject): The default Eclipse IDE and PyDev-specific configuration file for your Python environment that may / may not be useful for your own cloned instance.
+Each sensor and actuator task is either a simulator (Lab 03) or a SenseHAT emulator task (Lab 04). The `enableEmulator` flag in [`config/PiotConfig.props`](config/PiotConfig.props) switches between the two.
 
-NOTE: The directory structure and all files are subject to change based on feedback I receive from readers of my book and students in my IoT class, as well as improvements I find to be helpful for overall repo betterment.
+## Progress by lab module
 
-# Other things to know
+The lab write-ups are in [sohampatwardhan/book-exercise-docs](https://github.com/sohampatwardhan/book-exercise-docs), which is based on the course's [book-exercise-docs](https://github.com/programming-the-iot/book-exercise-docs) template.
 
-## Pull requests
-PR's are disabled while the codebase is being developed.
+| Lab | Topic | Status | CDA work | Write-up |
+| --- | --- | --- | --- | --- |
+| 01 | Setup | Done | Development environment only (fork, virtual environment, IDE) – no CDA code changes | [README-CDA](https://github.com/sohampatwardhan/book-exercise-docs/blob/default/labmodule01/README-CDA.md) |
+| 02 | Create initial apps | Done ([#1](https://github.com/sohampatwardhan/cda-python-components/pull/1)) | `SystemPerformanceManager` with the CPU and memory tasks on an APScheduler job | [README-CDA](https://github.com/sohampatwardhan/book-exercise-docs/blob/default/labmodule02/README-CDA.md) |
+| 03 | Data simulation | Done ([#2](https://github.com/sohampatwardhan/cda-python-components/pull/2)) | Data containers, sensor and actuator simulators, adapter managers, `DeviceDataManager` with the HVAC rule | [README-CDA](https://github.com/sohampatwardhan/book-exercise-docs/blob/default/labmodule03/README-CDA.md) |
+| 04 | Data emulation | Done ([#4](https://github.com/sohampatwardhan/cda-python-components/pull/4), CI from [#3](https://github.com/sohampatwardhan/cda-python-components/pull/3)) | Sense-Emu sensor and actuator emulator tasks, loaded when `enableEmulator = True` | [README-CDA](https://github.com/sohampatwardhan/book-exercise-docs/blob/default/labmodule04/README-CDA.md) |
+| 05 | Data management | Pending | `DataUtil` JSON conversion (its unit tests are skipped in CI for now) | [README-CDA](https://github.com/sohampatwardhan/book-exercise-docs/blob/default/labmodule05/README-CDA.md) |
+| 06 | MQTT client (CDA) | Pending | `MqttClientConnector` | [README-CDA](https://github.com/sohampatwardhan/book-exercise-docs/blob/default/labmodule06/README-CDA.md) |
+| 07 | MQTT client (GDA) | Pending | GDA only | n/a |
+| 08 | CoAP server | Pending | `CoapServerAdapter` and resource handlers | [README-CDA](https://github.com/sohampatwardhan/book-exercise-docs/blob/default/labmodule08/README-CDA.md) |
+| 09 | CoAP clients | Pending | `CoapClientConnector` | [README-CDA](https://github.com/sohampatwardhan/book-exercise-docs/blob/default/labmodule09/README-CDA.md) |
+| 10 | Edge integration | Pending | | [README-CDA](https://github.com/sohampatwardhan/book-exercise-docs/blob/default/labmodule10/README-CDA.md) |
+| 11 | Cloud integration | Pending | GDA and CSF only | n/a |
+| 12 | Semester project | Pending | | [README-CDA](https://github.com/sohampatwardhan/book-exercise-docs/blob/default/labmodule12/README-CDA.md) |
 
-## Updates
-Much of this repository, and in particular unit and integration tests, will continue to evolve, so please check back regularly for potential updates. Please note that API changes can - and likely will - occur at any time.
+The `connection/` and `embedded/` packages and `DataUtil` are still the upstream shells.
 
-# REFERENCES
-This repository has external dependencies on other open source projects. I'm grateful to the open source community and authors / maintainers of the following libraries:
+## Architecture
 
-Lab Module Library References (not all are required for each lab module):
+| Package | What's in it |
+| --- | --- |
+| `programmingtheiot.cda.app` | `ConstrainedDeviceApp` (entry point) and `DeviceDataManager` (coordinator and `IDataMessageListener`) |
+| `programmingtheiot.cda.system` | The system performance, sensor adapter and actuator adapter managers, plus the CPU and memory tasks |
+| `programmingtheiot.cda.sim` | `BaseSensorSimTask`, `BaseActuatorSimTask`, the simulators and `SensorDataGenerator` |
+| `programmingtheiot.cda.emulated` | The SenseHAT emulator tasks (same base classes, using pisense) |
+| `programmingtheiot.data` | `BaseIotData`, `SensorData`, `ActuatorData` and `SystemPerformanceData` |
+| `programmingtheiot.common` | `ConfigUtil` (singleton over `PiotConfig.props`), `ConfigConst`, `IDataMessageListener` and `ResourceNameEnum` |
 
-- [aiocoap](http://github.com/chrysn/aiocoap/)
-  - Reference: Amsüss, Christian and Wasilak, Maciej. aiocoap: Python CoAP Library. Energy Harvesting Solutions, 2013–. http://github.com/chrysn/aiocoap/.
-- [apscheduler](https://github.com/agronholm/apscheduler)
-  - Reference: A. Grönholm. APScheduler. (2020) [Online]. Available: https://pypi.org/project/APScheduler/.
-- [psutil](https://github.com/giampaolo/psutil)
-  - Reference: G. Rodola. Psutil. (2009 – 2020) [Online]. Available: https://psutil.readthedocs.io/en/latest/.
-- [numpy](https://numpy.org/)
-  - Reference: NumPy. NumPy. (2020) [Online]. Available: https://numpy.org/.
-- [matplotlib](https://matplotlib.org/)
-  - Reference: [J. D. Hunter, "Matplotlib: A 2D Graphics Environment", Computing in Science & Engineering, vol. 9, no. 3, pp. 90-95, 2007.](https://ieeexplore.ieee.org/document/4160265)
-  - DOI: https://doi.org/10.5281/zenodo.592536
-- [Sense-Emu](https://sense-emu.readthedocs.io/en/v1.1/)
-  - Reference: The Raspberry Pi Foundation. Sense HAT Emulator. (2016) [Online]. Available: https://sense-emu.readthedocs.io/en/v1.0/.
-- [pisense](https://pisense.readthedocs.io/en/release-0.2/#)
-  - Reference: D. Jones. Pisense. (2016 – 2018) [Online]. Available: https://pisense.readthedocs.io/en/release-0.2/.
-- [paho-mqtt](https://www.eclipse.org/paho/)
-  - Reference: Eclipse Foundation, Inc. Eclipse Paho™ MQTT Python Client. (2020) [Online]. Available: https://github.com/eclipse/paho.mqtt.python.
-- [CoAPthon](https://github.com/Tanganelli/CoAPthon3)
-  - Reference: G.Tanganelli, C. Vallati, E.Mingozzi, "CoAPthon: Easy Development of CoAP-based IoT Applications with Python", IEEE World Forum on Internet of Things (WF-IoT 2015)
+Some notes on the design:
 
-Additional Library References (for in-class Computer Vision examples):
+* One listener interface: every manager reports up through `IDataMessageListener`. `DeviceDataManager` implements it, registers itself with each manager and caches the latest `SensorData`, `SystemPerformanceData` and actuator response by name.
+* Same base classes for the simulators and the emulators: the sensor emulators override `generateTelemetry()` to read `SenseHAT.environ`, and the actuator emulators override `_activateActuator()` and `_deactivateActuator()` to write to `SenseHAT.screen`. `updateActuator()` in the base class still checks the type ID, ignores repeat commands and creates the response.
+* pisense is only imported in emulator mode: the managers load the emulator classes using `import_module()` when `enableEmulator = True`, so pisense and GTK aren't needed for the simulators.
+* Scheduling: `SystemPerformanceManager` and `SensorAdapterManager` each have an APScheduler `BackgroundScheduler` that calls `handleTelemetry()` every `pollCycleSecs` seconds.
+* Simulated data: `SensorDataGenerator` builds a daily data set for each sensor between the configured `*SimFloor` and `*SimCeiling`, and each simulator steps through it one entry per poll.
+* Upstream transmission: `DeviceDataManager._handleUpstreamTransmission()` only logs for now – MQTT and CoAP come in Labs 06 to 09.
 
-- [imutils](https://pypi.org/project/imutils/)
-  - Reference: A. Rosebrock. imutils. (2020) [Online]. Available: https://pypi.org/project/imutils/.
-- [opencv-python](https://pypi.org/project/opencv-python/)
-  - Reference: O. Heinisuo. opencv-python. (2020) [Online]. Available: https://pypi.org/project/opencv-python/.
-- [opencv-python-headless](https://pypi.org/project/opencv-python-headless/)
-  - Reference: O. Heinisuo. opencv-python. (2020) [Online]. Available: https://pypi.org/project/opencv-python-headless/.
-- [opencv-contrib-python](https://pypi.org/project/opencv-contrib-python/)
-  - Reference: O. Heinisuo. opencv-python. (2020) [Online]. Available: https://pypi.org/project/opencv-contrib-python/.
-- [rtsp](https://pypi.org/project/rtsp/)
-  - Reference: M. Stewart. rtsp. (2020) [Online]. Available: https://pypi.org/project/rtsp/.
+### Class diagrams
 
-NOTE: This list will be updated as others are incorporated.
+The CDA as of Lab 04, in three parts. `ConfigUtil` is left out of the diagrams because almost every class reads it.
 
-# FAQ
-For typical questions (and answers) to the repositories of the Programming the IoT project, please see the [FAQ](https://github.com/programming-the-iot/book-exercise-tasks/blob/default/FAQ.md).
+**Core: app, managers and data**
 
-# IMPORTANT NOTES
-This code base is under active development.
+```mermaid
+---
+config:
+    layout: elk
+---
+classDiagram
+    direction TB
+    class ConstrainedDeviceApp {
+        -DeviceDataManager dataMgr
+        -bool isStarted
+        +startApp() void
+        +stopApp(code) void
+        +isAppStarted() bool
+    }
+    class IDataMessageListener {
+        <<interface>>
+        +handleSensorMessage(data) bool
+        +handleSystemPerformanceMessage(data) bool
+        +handleActuatorCommandMessage(data) ActuatorData
+        +handleActuatorCommandResponse(data) bool
+        +handleIncomingMessage(resourceEnum, msg) bool
+    }
+    class DeviceDataManager {
+        -dict sensorDataCache
+        -dict actuatorResponseCache
+        -dict systemPerformanceDataCache
+        +startManager() void
+        +stopManager() void
+        -_handleSensorDataAnalysis(data) void
+        -_handleUpstreamTransmission(resourceName, msg) void
+    }
+    class SystemPerformanceManager {
+        -BackgroundScheduler scheduler
+        +handleTelemetry() void
+        +startManager() void
+        +stopManager() void
+    }
+    class BaseSystemUtilTask {
+        +getTelemetryValue() float
+    }
+    class SystemCpuUtilTask
+    class SystemMemUtilTask
+    class SensorAdapterManager
+    class ActuatorAdapterManager
+    class BaseIotData {
+        -str name
+        -int typeID
+        -str locationID
+        -str timeStamp
+        -int statusCode
+        +updateData(data) void
+    }
+    class SensorData
+    class ActuatorData
+    class SystemPerformanceData
 
-If any code samples or other technology this work contains, describes, and / or is subject to open source licenses or the intellectual property rights of others, it is your responsibility to ensure that your use thereof complies with such licenses and/or rights.
+    ConstrainedDeviceApp *-- DeviceDataManager
+    IDataMessageListener <|.. DeviceDataManager
+    DeviceDataManager *-- SystemPerformanceManager : enableSystemPerformance
+    DeviceDataManager *-- SensorAdapterManager : enableSensing
+    DeviceDataManager *-- ActuatorAdapterManager
+    SystemPerformanceManager ..> IDataMessageListener : handleSystemPerformance<br/>Message()
+    SensorAdapterManager ..> IDataMessageListener : handleSensorMessage()
+    ActuatorAdapterManager ..> IDataMessageListener : handleActuatorCommand<br/>Response()
+    SystemPerformanceManager *-- SystemCpuUtilTask
+    SystemPerformanceManager *-- SystemMemUtilTask
+    BaseSystemUtilTask <|-- SystemCpuUtilTask
+    BaseSystemUtilTask <|-- SystemMemUtilTask
+    SystemPerformanceManager ..> SystemPerformanceData : creates
+    BaseIotData <|-- SensorData
+    BaseIotData <|-- ActuatorData
+    BaseIotData <|-- SystemPerformanceData
+```
 
-# LICENSE
-Please see [LICENSE](https://github.com/programming-the-iot/cda-python-components/blob/default/LICENSE) if you plan to use this code.
+**Sensing: simulator and emulator tasks in `SensorAdapterManager`**
 
-Please refer to the referenced libraries for their respective licenses.
+The three sensor adapters are the Lab Module 03 `*SensorSimTask` classes when `enableEmulator = False`, and the `*SensorEmulatorTask` classes when it's `True`. In simulator mode `SensorAdapterManager` also uses `SensorDataGenerator` to build their data sets.
 
+```mermaid
+---
+config:
+    layout: elk
+---
+classDiagram
+    direction TB
+    class IDataMessageListener {
+        <<interface>>
+        +handleSensorMessage(data) bool
+        +handleActuatorCommandMessage(data) ActuatorData
+        +handleActuatorCommandResponse(data) bool
+    }
+    class DeviceDataManager {
+        -SensorAdapterManager sensorAdapterMgr
+        -ActuatorAdapterManager actuatorAdapterMgr
+        -_handleSensorDataAnalysis(data) void
+    }
+    class SensorAdapterManager {
+        -bool useEmulator
+        -BackgroundScheduler scheduler
+        -IDataMessageListener dataMsgListener
+        +handleTelemetry() void
+        +setDataMessageListener(listener) bool
+        +startManager() bool
+        +stopManager() bool
+        -_initEnvironmentalSensorTasks() void
+    }
+    class BaseSensorSimTask {
+        -SensorData latestSensorData
+        +generateTelemetry() SensorData
+        +getTelemetryValue() float
+    }
+    class HumiditySensorSimTask
+    class PressureSensorSimTask
+    class TemperatureSensorSimTask
+    class HumiditySensorEmulatorTask {
+        -SenseHAT sh
+        +generateTelemetry() SensorData
+    }
+    class PressureSensorEmulatorTask {
+        -SenseHAT sh
+        +generateTelemetry() SensorData
+    }
+    class TemperatureSensorEmulatorTask {
+        -SenseHAT sh
+        +generateTelemetry() SensorData
+    }
+    class SenseHAT {
+        <<pisense>>
+        +environ
+        +screen
+    }
+    class SenseEmu {
+        <<sense_emu_gui>>
+    }
+    class SensorData
 
+    IDataMessageListener <|.. DeviceDataManager
+    DeviceDataManager *-- SensorAdapterManager
+    SensorAdapterManager ..> IDataMessageListener : handleSensorMessage()
+    SensorAdapterManager "1" *-- "3" BaseSensorSimTask : humidityAdapter<br/>pressureAdapter<br/>tempAdapter
+    BaseSensorSimTask <|-- HumiditySensorSimTask
+    BaseSensorSimTask <|-- PressureSensorSimTask
+    BaseSensorSimTask <|-- TemperatureSensorSimTask
+    BaseSensorSimTask <|-- HumiditySensorEmulatorTask
+    BaseSensorSimTask <|-- PressureSensorEmulatorTask
+    BaseSensorSimTask <|-- TemperatureSensorEmulatorTask
+    BaseSensorSimTask ..> SensorData : creates
+    HumiditySensorEmulatorTask --> SenseHAT : environ.humidity
+    PressureSensorEmulatorTask --> SenseHAT : environ.pressure
+    TemperatureSensorEmulatorTask --> SenseHAT : environ.temperature
+    SenseHAT ..> SenseEmu : emulate = True
+```
 
+**Actuation: simulator and emulator tasks in `ActuatorAdapterManager`**
 
+The HVAC and humidifier actuators are the Lab Module 03 `*ActuatorSimTask` classes when `enableEmulator = False`. When it's `True`, they're `HvacEmulatorTask` and `HumidifierEmulatorTask`, plus `LedDisplayEmulatorTask` as `ledDisplayActuator`.
 
+```mermaid
+---
+config:
+    layout: elk
+---
+classDiagram
+    direction TB
+    class IDataMessageListener {
+        <<interface>>
+        +handleActuatorCommandMessage(data) ActuatorData
+        +handleActuatorCommandResponse(data) bool
+    }
+    class DeviceDataManager {
+        -ActuatorAdapterManager actuatorAdapterMgr
+        +handleActuatorCommandMessage(data) ActuatorData
+    }
+    class ActuatorAdapterManager {
+        -bool useEmulator
+        -IDataMessageListener dataMsgListener
+        +sendActuatorCommand(data) ActuatorData
+        +setDataMessageListener(listener) bool
+        -_initEnvironmentalActuationTasks() void
+    }
+    class BaseActuatorSimTask {
+        -ActuatorData latestActuatorResponse
+        +updateActuator(data) ActuatorData
+        #_activateActuator(val, stateData) int
+        #_deactivateActuator(val, stateData) int
+    }
+    class HvacActuatorSimTask
+    class HumidifierActuatorSimTask
+    class HvacEmulatorTask {
+        -SenseHAT sh
+        #_activateActuator(val, stateData) int
+        #_deactivateActuator(val, stateData) int
+    }
+    class HumidifierEmulatorTask {
+        -SenseHAT sh
+        #_activateActuator(val, stateData) int
+        #_deactivateActuator(val, stateData) int
+    }
+    class LedDisplayEmulatorTask {
+        -SenseHAT sh
+        #_activateActuator(val, stateData) int
+        #_deactivateActuator(val, stateData) int
+    }
+    class SenseHAT {
+        <<pisense>>
+        +environ
+        +screen
+    }
+    class SenseEmu {
+        <<sense_emu_gui>>
+    }
+    class ActuatorData
+
+    IDataMessageListener <|.. DeviceDataManager
+    DeviceDataManager *-- ActuatorAdapterManager
+    ActuatorAdapterManager ..> IDataMessageListener : handleActuatorCommand<br/>Response()
+    ActuatorAdapterManager *-- BaseActuatorSimTask : hvacActuator<br/>humidifierActuator<br/>ledDisplayActuator
+    BaseActuatorSimTask <|-- HvacActuatorSimTask
+    BaseActuatorSimTask <|-- HumidifierActuatorSimTask
+    BaseActuatorSimTask <|-- HvacEmulatorTask
+    BaseActuatorSimTask <|-- HumidifierEmulatorTask
+    BaseActuatorSimTask <|-- LedDisplayEmulatorTask
+    BaseActuatorSimTask ..> ActuatorData : creates response
+    HvacEmulatorTask --> SenseHAT : screen.scroll_text() / clear()
+    HumidifierEmulatorTask --> SenseHAT : screen.scroll_text() / clear()
+    LedDisplayEmulatorTask --> SenseHAT : screen.scroll_text() / clear()
+    SenseHAT ..> SenseEmu : emulate = True
+```
+
+### Telemetry sequence
+
+One `SensorAdapterManager` poll cycle in emulator mode. `SystemPerformanceManager` works the same way on its own scheduler – it reads the CPU and memory tasks, builds a `SystemPerformanceData` and calls `handleSystemPerformanceMessage()`.
+
+```mermaid
+sequenceDiagram
+    actor User as User<br/>(Sense-Emu sliders)
+    participant GUI as sense_emu_gui
+    participant SHM as rpi-sense-emu-* files<br/>(/dev/shm or /tmp)
+    participant Sched as Background<br/>Scheduler
+    participant SAM as SensorAdapter<br/>Manager
+    participant Task as TemperatureSensor<br/>EmulatorTask
+    participant SH as SenseHAT<br/>(pisense, emulate = True)
+    participant DDM as DeviceDataManager<br/>(IDataMessageListener)
+
+    User->>GUI: set temperature / humidity / pressure
+    GUI->>SHM: write current sensor values
+    loop every pollCycleSecs (5 s)
+        Sched->>SAM: handleTelemetry()
+        SAM->>Task: generateTelemetry()
+        Task->>SH: sh.environ.temperature
+        SH->>SHM: read shared sensor file
+        SHM-->>SH: latest slider value
+        SH-->>Task: float
+        Note over Task: new SensorData, setValue(),<br/>latestSensorData = sensorData
+        Task-->>SAM: SensorData
+        Note over SAM: setLocationID(locationID)
+        SAM->>DDM: handleSensorMessage(sensorData)
+        Note over DDM: cache latest SensorData,<br/>_handleSensorDataAnalysis(data)<br/>(HVAC command if temperature is<br/>outside floor / ceiling)
+        DDM-->>SAM: True
+        Note over SAM,Task: same steps for humidityAdapter and pressureAdapter
+    end
+```
+
+### Actuation sequence
+
+An actuation command going down to the Sense-Emu LED matrix. In the running CDA the only source of commands so far is the HVAC rule in `DeviceDataManager`. The humidifier and LED display are covered by the emulator integration tests.
+
+```mermaid
+sequenceDiagram
+    participant Src as DeviceDataManager<br/>(or an integration test)
+    participant AAM as ActuatorAdapter<br/>Manager
+    participant Task as HvacEmulatorTask /<br/>HumidifierEmulatorTask /<br/>LedDisplayEmulatorTask
+    participant SH as SenseHAT.screen<br/>(pisense)
+    participant SHM as rpi-sense-emu-screen<br/>(/dev/shm or /tmp)
+    participant GUI as sense_emu_gui<br/>(8x8 LED matrix)
+
+    Src->>AAM: sendActuatorCommand(actuatorData)
+    Note over AAM: ignore responses and other location IDs,<br/>select actuator by typeID
+    AAM->>Task: updateActuator(actuatorData)
+    alt same command, value and state as the last one
+        Note over Task: repeat, nothing to do
+        Task-->>AAM: None
+        AAM-->>Src: None (no handleActuatorCommandResponse())
+    else new command
+        alt command is ON
+            Note over Task: calls _activateActuator(val, stateData)
+            Task->>SH: scroll_text(msg)
+            Note over Task,SH: HVAC: "HVAC ON: 22.5C"<br/>humidifier: "HUMIDIFIER ON: 50.0%"<br/>LED display: stateData
+            SH->>SHM: write each scrolled frame
+        else command is OFF
+            Note over Task: calls _deactivateActuator(val, stateData)
+            Task->>SH: scroll_text("... OFF"), sleep(5), clear()
+            Note over Task,SH: LED display only calls clear()
+            SH->>SHM: write frames, then a blank frame
+        end
+        GUI->>SHM: read screen file, redraw LEDs
+        SH-->>Task: returns when scrolling finishes
+        Note over Task: response = copy of command,<br/>isResponse = True, statusCode 0 or -1
+        Task-->>AAM: ActuatorData response
+        AAM->>Src: handleActuatorCommandResponse(response)
+        AAM-->>Src: ActuatorData response
+    end
+```
+
+## Setup
+
+All commands run from the repository root.
+
+### 1. Virtual environment and dependencies
+
+The VS Code settings in [`.vscode/`](.vscode) expect one virtual environment per OS in the repository root: `.venv-macos`, `.venv-linux` (Linux or WSL) and `.venv-win`. `.gitignore` excludes all of them.
+
+```bash
+python3 -m venv .venv-linux          # macOS: see step 2 first
+source .venv-linux/bin/activate
+pip install -r requirements.txt
+```
+
+[`requirements.txt`](requirements.txt) has the libraries for every lab module (APScheduler and psutil, numpy and matplotlib, sense-emu and pisense, paho-mqtt below 2.0, CoAPthon3 and aiocoap). [`requirements_cv.txt`](requirements_cv.txt) is optional and only needed for the computer vision examples.
+
+The CDA and the tests import from the repository root and from `tests/`, so set `PYTHONPATH` in each shell (VS Code does this through `.vscode/settings.json`):
+
+```bash
+export PYTHONPATH=.:tests            # Windows: set PYTHONPATH=.;tests
+```
+
+### 2. Sense-Emu emulator (Lab 04)
+
+This is only needed for emulator mode and the emulator integration tests – the simulators work without it. The Sense-Emu GUI (`sense_emu_gui`) needs GTK 3 and PyGObject, and `setuptools` has to stay below 81 because pisense still imports `pkg_resources`.
+
+macOS: GTK 3, PyGObject and cairo come from Homebrew, and the virtual environment has to use Homebrew's Python – another Python (e.g. miniforge) can't load Homebrew's GLib libraries. PyGObject and pycairo are built with pip, using Homebrew's `pkg-config` files. See also the macOS notes in [PIOT-CFG-04-001](https://github.com/programming-the-iot/book-exercise-tasks/issues/50).
+
+```bash
+brew install python@3.14 gtk+3 pygobject3
+/opt/homebrew/opt/python@3.14/bin/python3.14 -m venv .venv-macos
+source .venv-macos/bin/activate
+PKG_CONFIG_PATH=/opt/homebrew/lib/pkgconfig pip install -r requirements.txt pycairo pygobject 'setuptools<81'
+```
+
+Ubuntu / WSL 2 (the same packages the CI job uses):
+
+```bash
+sudo apt-get install -y xvfb pkg-config libcairo2-dev libgirepository-2.0-dev gir1.2-gtk-3.0
+pip install -r requirements.txt pycairo pygobject 'setuptools<81'
+```
+
+### 3. Patch sense-emu and pisense (PIOT-CFG-04-001)
+
+Both libraries are older than the current numpy and Pillow, so each needs a one-line fix in the virtual environment's `site-packages` ([PIOT-CFG-04-001](https://github.com/programming-the-iot/book-exercise-tasks/issues/50), step 6):
+
+| File | Change | Why |
+| --- | --- | --- |
+| `sense_emu/gui.py` | `rgb_array.tostring()` → `rgb_array.tobytes()` | numpy removed `tostring()` |
+| `pisense/anim.py` | `draw.textsize(...)` → `draw.textbbox((0, 0), ...)` | Pillow removed `textsize()` |
+
+This is the same script the CI job runs. Run it with the virtual environment active – it stops with an error if a line isn't found exactly once (e.g. if it's already been patched).
+
+```bash
+python - <<'PY'
+import sysconfig
+from pathlib import Path
+
+site = Path(sysconfig.get_paths()['purelib'])
+patches = [
+    (site / 'sense_emu' / 'gui.py',
+     'rgb_array.tostring()', 'rgb_array.tobytes()'),
+    (site / 'pisense' / 'anim.py',
+     'width, height = draw.textsize(text, f, spacing=1)',
+     'left, top, width, height = draw.textbbox((0, 0), text, f, spacing=1)'),
+]
+for path, old, new in patches:
+    src = path.read_text()
+    assert src.count(old) == 1, f'{path}: patch target not found'
+    path.write_text(src.replace(old, new))
+    print(f'patched {path}')
+PY
+```
+
+### 4. Start the emulator and turn it on
+
+Start the GUI in its own terminal and leave it running:
+
+```bash
+sense_emu_gui
+```
+
+Then set `enableEmulator = True` in the `[ConstrainedDevice]` section of [`config/PiotConfig.props`](config/PiotConfig.props). The committed value is `False`, so the simulators stay the default.
+
+## Running the CDA
+
+```bash
+export PYTHONPATH=.:tests
+python programmingtheiot/cda/app/ConstrainedDeviceApp.py              # uses ./config/PiotConfig.props
+python programmingtheiot/cda/app/ConstrainedDeviceApp.py -c my.props  # custom configuration file
+```
+
+The CDA starts its managers and polls every `pollCycleSecs` seconds. It stops after about 65 seconds unless `runForever = True`, and Ctrl+C also stops it. In VS Code, use the **Programming the IoT - CDA Implementation** launch configuration.
+
+These `[ConstrainedDevice]` settings in `PiotConfig.props` are used up to Lab 04:
+
+| Key | Default | Effect |
+| --- | --- | --- |
+| `enableEmulator` | `False` | `True` uses the Sense-Emu emulator tasks, `False` the simulators |
+| `enableSystemPerformance` | `True` | Creates `SystemPerformanceManager` |
+| `enableSensing` | `True` | Creates `SensorAdapterManager` |
+| `pollCycleSecs` | `5` | Poll interval for both schedulers (60 if missing or not positive) |
+| `deviceLocationID` | `constraineddevice001` | Set on all data – `ActuatorAdapterManager` ignores commands for other IDs |
+| `handleTempChangeOnDevice` | `True` | Turns on the HVAC rule in `DeviceDataManager` |
+| `triggerHvacTempFloor`, `triggerHvacTempCeiling` | `18.0`, `20.0` | Below the floor or above the ceiling sends HVAC ON, in range sends HVAC OFF |
+| `humiditySimFloor` / `Ceiling`, `pressureSimFloor` / `Ceiling`, `tempSimFloor` / `Ceiling` | 35 to 45, 990 to 1010, 15 to 25 | Ranges for the simulated data sets |
+| `runForever` | `False` | Keeps the CDA running until it's stopped |
+
+`enableSimulator`, `enableSenseHAT` and the MQTT and CoAP flags are there but don't do anything yet. Actuation is always on.
+
+## Testing
+
+The tests are under [`tests/`](tests) and follow the source packages:
+
+* Unit tests (`tests/unit`): `ConfigUtil`, the data containers, the simulators and the CPU and memory tasks. They don't need any other services.
+* Integration tests (`tests/integration`): the managers and the app end to end. Some also need Sense-Emu, an MQTT broker, a CoAP peer or the GDA.
+
+Each test module has to run in its own process. `test_ConfigUtilCustom` reloads the `ConfigUtil` singleton with a different configuration file, so any test after it in the same process gets the wrong settings (e.g. `test_BaseIotData` fails). Run the modules one at a time instead of using `unittest discover` on the whole tree:
+
+```bash
+export PYTHONPATH=.:tests
+
+# one module
+python -m unittest -v tests.unit.data.test_SensorData
+
+# every unit test module, one process each
+for f in $(find tests/unit -name 'test_*.py' | sort); do
+  python -m unittest "$(echo "${f%.py}" | tr / .)" || echo "FAILED: $f"
+done
+```
+
+`test_DataUtil` and `test_DataIntegration` fail until `DataUtil` is done in Lab 05. All the other unit tests pass.
+
+Integration tests that pass up to Lab 04:
+
+| Mode | Modules |
+| --- | --- |
+| Simulators (`enableEmulator = False`) | `tests.integration.app.test_ConstrainedDeviceApp`, `tests.integration.app.test_DeviceDataManagerNoComms`, `tests.integration.system.test_SystemPerformanceManager`, `tests.integration.system.test_SensorAdapterManager`, `tests.integration.system.test_ActuatorAdapterManager` |
+| Emulator (`sense_emu_gui` running, `enableEmulator = True`) | All nine modules in `tests.integration.emulated`: `test_SenseHatEmulatorQuick`, `test_HumidityEmulatorTask`, `test_PressureEmulatorTask`, `test_TemperatureEmulatorTask`, `test_HumidifierEmulatorTask`, `test_HvacEmulatorTask`, `test_LedDisplayEmulatorTask`, `test_SensorEmulatorManager`, `test_ActuatorEmulatorManager` |
+
+The emulator tests scroll text on the LED matrix, so each one takes tens of seconds. The tests in `tests/integration/connection` and the other `DeviceDataManager*` tests are for later lab modules.
+
+## Continuous integration
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on pushes to `default` and `labmodule*`, on pull requests to `default` and on manual dispatch. Both jobs use Ubuntu and Python 3.14, with `PYTHONPATH` set to the repository root and `tests/`.
+
+* `unit-tests`: installs `requirements.txt` and runs each `tests/unit` module in its own process. Modules in `PENDING_TESTS` (`test_DataUtil` and `test_DataIntegration` for now) are skipped with a notice – remove an entry when its lab is done so the test starts blocking merges.
+* `emulator-tests`: runs the Lab 04 emulator tests without a display.
+  1. Install: Xvfb and the GTK 3 / GObject packages, then `requirements.txt`, `pycairo`, `pygobject` and `setuptools<81`.
+  2. Patch: the PIOT-CFG-04-001 fixes from [Setup](#3-patch-sense-emu-and-pisense-piot-cfg-04-001).
+  3. Start: `Xvfb :99` and `sense_emu_gui` in the background, then wait until Sense-Emu's shared files show up in `/dev/shm`.
+  4. Configure: `enableEmulator = True` in `PiotConfig.props`, on the runner only.
+  5. Test: the nine `tests.integration.emulated` modules one at a time (300-second timeout each), then print the Sense-Emu and Xvfb logs.
+
+## Repository layout
+
+```text
+.
+├── .github/workflows/ci.yml   # CI: unit-tests and emulator-tests jobs
+├── .vscode/                   # launch.json and settings.json (per-OS venvs, PYTHONPATH)
+├── config/PiotConfig.props    # CDA configuration, read through ConfigUtil
+├── programmingtheiot/
+│   ├── cda/
+│   │   ├── app/               # ConstrainedDeviceApp, DeviceDataManager
+│   │   ├── system/            # SystemPerformanceManager, Sensor/ActuatorAdapterManager, CPU/memory tasks
+│   │   ├── sim/               # Base*SimTask, simulators, SensorDataGenerator
+│   │   ├── emulated/          # Sense-Emu sensor and actuator tasks (Lab 04)
+│   │   ├── connection/        # MQTT / CoAP clients and server (upstream shells, Labs 06-09)
+│   │   └── embedded/          # I2C sensor tasks for real hardware (upstream shells)
+│   ├── common/                # ConfigUtil, ConfigConst, IDataMessageListener, ResourceNameEnum, ...
+│   └── data/                  # BaseIotData, SensorData, ActuatorData, SystemPerformanceData, DataUtil
+├── simTestData/               # Sample simulated data (upstream)
+├── tests/
+│   ├── unit/                  # common, data, sim, system
+│   └── integration/           # app, system, emulated, connection, embedded
+├── requirements.txt           # Core dependencies, all lab modules
+├── requirements_cv.txt        # Optional computer vision dependencies
+└── .project, .pydevproject    # Eclipse / PyDev project files (upstream)
+```
+
+## Upstream attribution, references and license
+
+The project structure, interfaces, configuration logic, constants and test cases come from Andrew D. King's [cda-python-components](https://github.com/programming-the-iot/cda-python-components), written for *Programming the Internet of Things* and the Connected Devices course. That includes `BaseIotData`, `ConfigUtil`, `SensorDataGenerator`, the `I*` interfaces, the `connection/` and `embedded/` shells, the tests and the IDE configuration. My lab work is everything under `cda/app`, `cda/system`, `cda/emulated` and `cda/sim` (except `SensorDataGenerator`), plus `SensorData`, `ActuatorData`, `SystemPerformanceData`, the CI workflow and small changes to `PiotConfig.props` and two simulator tests. The code follows King's conventions: CapWords module names, camelCase functions and variables, and empty `I*` classes as interfaces to match the Java GDA.
+
+Course and book resources:
+
+- [Programming the IoT exercises (Kanban board)](https://github.com/orgs/programming-the-iot/projects/1)
+- [Errata and clarifications](https://labbenchstudios.com/programming-the-iot-book/programming-the-iot-1st-edition/)
+- [FAQ](https://github.com/programming-the-iot/book-exercise-tasks/blob/default/FAQ.md)
+
+### Library references
+
+- [aiocoap](http://github.com/chrysn/aiocoap/): Amsüss, Christian and Wasilak, Maciej. aiocoap: Python CoAP Library. Energy Harvesting Solutions, 2013–.
+- [APScheduler](https://github.com/agronholm/apscheduler): A. Grönholm. APScheduler. (2020). https://pypi.org/project/APScheduler/
+- [psutil](https://github.com/giampaolo/psutil): G. Rodola. Psutil. (2009–2020). https://psutil.readthedocs.io/en/latest/
+- [NumPy](https://numpy.org/): NumPy. (2020). https://numpy.org/
+- [Matplotlib](https://matplotlib.org/): J. D. Hunter, "Matplotlib: A 2D Graphics Environment", *Computing in Science & Engineering*, vol. 9, no. 3, pp. 90–95, 2007. DOI: https://doi.org/10.5281/zenodo.592536
+- [Sense-Emu](https://sense-emu.readthedocs.io/en/v1.1/): The Raspberry Pi Foundation. Sense HAT Emulator. (2016).
+- [pisense](https://pisense.readthedocs.io/en/release-0.2/): D. Jones. Pisense. (2016–2018).
+- [paho-mqtt](https://www.eclipse.org/paho/): Eclipse Foundation, Inc. Eclipse Paho MQTT Python Client. (2020). https://github.com/eclipse/paho.mqtt.python
+- [CoAPthon3](https://github.com/Tanganelli/CoAPthon3): G. Tanganelli, C. Vallati, E. Mingozzi, "CoAPthon: Easy Development of CoAP-based IoT Applications with Python", IEEE World Forum on Internet of Things (WF-IoT 2015).
+- Optional computer vision libraries: [imutils](https://pypi.org/project/imutils/) (A. Rosebrock), [opencv-python](https://pypi.org/project/opencv-python/), [opencv-python-headless](https://pypi.org/project/opencv-python-headless/), and [opencv-contrib-python](https://pypi.org/project/opencv-contrib-python/) (O. Heinisuo), and [rtsp](https://pypi.org/project/rtsp/) (M. Stewart).
+
+### License
+
+See [LICENSE](LICENSE). Each referenced library has its own license. If any code or other technology in this work is subject to open source licenses or the intellectual property rights of others, you are responsible for making sure your use complies with them.
