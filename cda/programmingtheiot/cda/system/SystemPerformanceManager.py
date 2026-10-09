@@ -34,7 +34,8 @@ class SystemPerformanceManager(object):
 	def __init__(self):
 		"""
 		Constructor. Reads the poll rate and device location ID from the
-		configuration file and initializes the data message listener.
+		configuration file, initializes the data message listener, and
+		creates the scheduler job and the CPU / memory utilization tasks.
 		"""
 		configUtil = ConfigUtil()
 
@@ -51,6 +52,9 @@ class SystemPerformanceManager(object):
 
 		self.dataMsgListener = None
 
+		# up to two overlapping runs (the book's setting; a slow CPU sample
+		# shouldn't block the next poll), coalesce missed runs, and allow a
+		# 15 s misfire grace period
 		self.scheduler = BackgroundScheduler()
 		self.scheduler.add_job( \
 			self.handleTelemetry, 'interval', seconds = self.pollRate, \
@@ -71,6 +75,8 @@ class SystemPerformanceManager(object):
 		logging.debug('CPU utilization is %s percent, and memory utilization is %s percent.', str(cpuUtilPct), str(memUtilPct))
 
 		sysPerfData = SystemPerformanceData()
+		# BaseIotData already sets this from the config; set it again so
+		# the manager's location ID is used if the two ever differ
 		sysPerfData.setLocationID(self.locationID)
 		sysPerfData.setCpuUtilization(cpuUtilPct)
 		sysPerfData.setMemoryUtilization(memUtilPct)
@@ -81,6 +87,9 @@ class SystemPerformanceManager(object):
 	def setDataMessageListener(self, listener: IDataMessageListener) -> bool:
 		"""
 		Sets the data message listener for this manager.
+
+		@param listener The listener that receives each SystemPerformanceData.
+		@return bool True if the listener was set; False if it was None.
 		"""
 		if listener:
 			self.dataMsgListener = listener

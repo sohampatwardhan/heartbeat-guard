@@ -20,7 +20,6 @@ class SystemPerformanceData(BaseIotData):
 	memory, and (optionally) disk utilization percentages.
 
 	"""
-	DEFAULT_VAL = 0.0
 
 	def __init__(self, d = None):
 		"""
@@ -35,7 +34,7 @@ class SystemPerformanceData(BaseIotData):
 		self.diskUtil = ConfigConst.DEFAULT_VAL
 		self.memUtil = ConfigConst.DEFAULT_VAL
 
-	def getCpuUtilization(self):
+	def getCpuUtilization(self) -> float:
 		"""
 		Returns the CPU utilization percentage.
 
@@ -43,7 +42,7 @@ class SystemPerformanceData(BaseIotData):
 		"""
 		return self.cpuUtil
 
-	def getDiskUtilization(self):
+	def getDiskUtilization(self) -> float:
 		"""
 		Returns the disk utilization percentage.
 
@@ -51,7 +50,7 @@ class SystemPerformanceData(BaseIotData):
 		"""
 		return self.diskUtil
 
-	def getMemoryUtilization(self):
+	def getMemoryUtilization(self) -> float:
 		"""
 		Returns the memory utilization percentage.
 
