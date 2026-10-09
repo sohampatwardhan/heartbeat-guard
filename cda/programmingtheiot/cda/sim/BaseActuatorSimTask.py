@@ -32,7 +32,7 @@ class BaseActuatorSimTask():
 		@param name The actuator name.
 		@param typeID The actuator type ID; commands with other type IDs are ignored.
 		@param simpleName A short display name; the emulator tasks scroll it
-		on the LED matrix (e.g. "HVAC ON: 20.0").
+		on the LED matrix (e.g. "HVAC ON: 20.0C").
 		"""
 		self.latestActuatorResponse = ActuatorData(typeID = typeID, name = name)
 		self.latestActuatorResponse.setAsResponse()
