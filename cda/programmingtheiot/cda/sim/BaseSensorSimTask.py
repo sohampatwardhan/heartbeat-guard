@@ -56,7 +56,8 @@ class BaseSensorSimTask():
 		"""
 		Creates a new SensorData instance with the next simulated value and
 		stores it as the latest reading. Data set entries are consumed in
-		order, wrapping back to the start at the end of the set.
+		order. The index wraps to 0 once it reaches the second-to-last
+		entry (the book's check), so the last entry is never used.
 
 		@return SensorData
 		"""

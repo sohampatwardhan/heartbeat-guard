@@ -37,8 +37,9 @@ class DeviceDataManager(IDataMessageListener):
 	Core coordinator of the CDA. Creates the system performance, sensor,
 	and actuator managers (each with this instance as its data message
 	listener), caches the latest data, and applies simple on-device
-	analytics: a temperature reading outside the configured HVAC trigger
-	range turns the HVAC on, otherwise it is turned off.
+	analytics: when handleTempChangeOnDevice is enabled, a temperature
+	reading outside the configured HVAC trigger range turns the HVAC on,
+	otherwise it is turned off.
 
 	"""
 
@@ -58,6 +59,8 @@ class DeviceDataManager(IDataMessageListener):
 			self.configUtil.getBoolean( \
 				section = ConfigConst.CONSTRAINED_DEVICE, key = ConfigConst.ENABLE_SENSING_KEY)
 
+		# there's no enableActuation key in PiotConfig.props, so actuation
+		# is always on; the actuator tasks only run when sent a command
 		self.enableActuation    = True
 
 		self.sysPerfMgr         = None
@@ -73,6 +76,7 @@ class DeviceDataManager(IDataMessageListener):
 		self.sensorDataCache       = {}
 		self.systemPerformanceDataCache = {}
 
+		# stored by the setter methods now, but not called until a later lab module
 		self.sysPerfDataListener = None
 		self.telemetryDataListeners = {}
 
@@ -143,9 +147,12 @@ class DeviceDataManager(IDataMessageListener):
 		if data and self.actuatorAdapterMgr:
 			logging.info("Processing actuator command message.")
 			return self.actuatorAdapterMgr.sendActuatorCommand(data)
-		else:
+		elif not data:
 			logging.warning("Incoming actuator command is invalid (null). Ignoring.")
-			return None
+		else:
+			logging.warning("No actuator adapter manager available. Ignoring actuator command.")
+
+		return None
 
 	def handleActuatorCommandResponse(self, data: ActuatorData = None) -> bool:
 		"""
@@ -298,8 +305,12 @@ class DeviceDataManager(IDataMessageListener):
 		if self.handleTempChangeOnDevice and data.getTypeID() == ConfigConst.TEMP_SENSOR_TYPE:
 			logging.info("Handle temp change: %s - type ID: %s", str(self.handleTempChangeOnDevice), str(data.getTypeID()))
 
+			# no setLocationID() needed: BaseIotData already reads the location ID
+			# from the config, so it matches the one ActuatorAdapterManager checks
 			ad = ActuatorData(typeID = ConfigConst.HVAC_ACTUATOR_TYPE, name = ConfigConst.HVAC_ACTUATOR_NAME)
 
+			# the ON value is the threshold that was crossed, which the HVAC
+			# treats as its target temperature
 			if data.getValue() > self.triggerHvacTempCeiling:
 				ad.setCommand(ConfigConst.COMMAND_ON)
 				ad.setValue(self.triggerHvacTempCeiling)
@@ -313,9 +324,10 @@ class DeviceDataManager(IDataMessageListener):
 
 	def _handleUpstreamTransmission(self, resourceName: ResourceNameEnum, msg: str):
 		"""
-		Call this from handleActuatorCommandResponse(), handleSensorMessage(), and
-		handleSystemPerformanceMessage() to determine if the message should be sent
-		upstream. MQTT / CoAP transmission is added in Part III; for now this logs only.
+		Called from handleActuatorCommandResponse() to determine if the message
+		should be sent upstream. handleSensorMessage() and
+		handleSystemPerformanceMessage() will call it too once MQTT / CoAP
+		transmission is added in Part III; for now this logs only.
 
 		@param resourceName The resource to publish to.
 		@param msg The JSON message to transmit.

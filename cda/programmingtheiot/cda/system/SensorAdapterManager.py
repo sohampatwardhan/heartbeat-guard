@@ -83,6 +83,8 @@ class SensorAdapterManager(object):
 				continue
 
 			sensorData = adapter.generateTelemetry()
+			# BaseIotData already sets this from the config; set it again so
+			# the manager's location ID is used if the two ever differ
 			sensorData.setLocationID(self.locationID)
 
 			logging.info('Generated %s data: %s', adapter.getName(), str(sensorData))
@@ -137,11 +139,12 @@ class SensorAdapterManager(object):
 
 	def _initEnvironmentalSensorTasks(self):
 		"""
-		Creates the humidity, pressure, and temperature sensor tasks. When
-		not using the emulator, reads the configured floor / ceiling for each
-		sensor type, generates a daily data set for each, and creates the
-		simulator tasks. When using the emulator, dynamically loads the
-		SenseHAT emulator tasks, so pisense is only imported in that mode.
+		Creates the humidity, pressure, and temperature sensor tasks. Reads
+		the configured floor / ceiling for each sensor type. When not using
+		the emulator, generates a daily data set from those limits and
+		creates the simulator tasks. When using the emulator, dynamically
+		loads the SenseHAT emulator tasks, so pisense is only imported in
+		that mode.
 		"""
 		humidityFloor   = \
 			self.configUtil.getFloat( \
@@ -165,6 +168,8 @@ class SensorAdapterManager(object):
 				section = ConfigConst.CONSTRAINED_DEVICE, key = ConfigConst.TEMP_SIM_CEILING_KEY, defaultVal = SensorDataGenerator.HI_NORMAL_INDOOR_TEMP)
 
 		if not self.useEmulator:
+			# useSeconds = False makes one data point per minute of the day
+			# (1440 entries) instead of one per second
 			self.dataGenerator = SensorDataGenerator()
 
 			humidityData = \

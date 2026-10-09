@@ -131,20 +131,16 @@ def main():
 
 	except Exception as e:
 		# handle any uncaught exception that may be thrown
-		# during CDA initialization
+		# during CDA initialization or while the CDA is running
 		logging.error('Startup exception caused CDA to fail. Exiting.')
 		traceback.print_exception(type(e), e, e.__traceback__)
 
 		if (cda):
 			cda.stopApp(-2)
 
-	# unnecessary
 	logging.info('Exiting CDA.')
 	exit()
 
+# run main() only when this file is started from the command line
 if __name__ == '__main__':
-	"""
-	Attribute definition for when invoking as app via command line
-
-	"""
 	main()

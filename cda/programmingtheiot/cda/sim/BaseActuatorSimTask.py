@@ -31,7 +31,8 @@ class BaseActuatorSimTask():
 
 		@param name The actuator name.
 		@param typeID The actuator type ID; commands with other type IDs are ignored.
-		@param simpleName A short name used for logging only.
+		@param simpleName A short display name; the emulator tasks scroll it
+		on the LED matrix (e.g. "HVAC ON: 20.0").
 		"""
 		self.latestActuatorResponse = ActuatorData(typeID = typeID, name = name)
 		self.latestActuatorResponse.setAsResponse()
@@ -53,7 +54,7 @@ class BaseActuatorSimTask():
 
 	def getSimpleName(self) -> str:
 		"""
-		Returns the simple (logging) name of this actuator.
+		Returns the short display name of this actuator.
 
 		@return str
 		"""
@@ -76,6 +77,10 @@ class BaseActuatorSimTask():
 			curVal     = data.getValue()
 			curState   = data.getStateData()
 
+			# skip a command that matches the last one applied. The starting
+			# values match the ActuatorData defaults (COMMAND_OFF, 0.0, ""),
+			# so a first OFF command with the default value is also skipped,
+			# which is fine because the actuator starts off anyway
 			if curCommand == self.lastKnownCommand and curVal == self.lastKnownValue and curState == self.lastKnownState:
 				logging.debug( \
 					"New actuator command, value and state are repeats. Ignoring: %s %s", \
@@ -95,6 +100,8 @@ class BaseActuatorSimTask():
 					logging.warning("ActuatorData command is unknown. Ignoring: %s", str(curCommand))
 					statusCode = -1
 
+				# saved even when the command failed or was unknown, so an
+				# identical retry is skipped as a repeat
 				self.lastKnownCommand = curCommand
 				self.lastKnownValue = curVal
 				self.lastKnownState = curState

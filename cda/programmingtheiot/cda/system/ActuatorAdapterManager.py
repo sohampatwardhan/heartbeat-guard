@@ -38,7 +38,8 @@ class ActuatorAdapterManager(object):
 		"""
 		Constructor. Reads the simulator / emulator flags and the location ID
 		from the ConstrainedDevice configuration section, then initializes
-		the actuator tasks.
+		the actuator tasks. Only useEmulator picks the task type; useSimulator
+		is read to match the config but isn't used yet.
 
 		@param dataMsgListener Optional listener for actuator responses.
 		"""
