@@ -16,7 +16,6 @@ jobs:
       # Unit test modules for components not yet implemented (later lab modules).
       # Remove an entry once its lab is done so the test starts gating merges.
       PENDING_TESTS: >-
-        tests.unit.data.test_DataUtil
         tests.unit.data.test_DataIntegration
     steps:
       - uses: actions/checkout@v4
