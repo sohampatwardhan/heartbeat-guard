@@ -16,39 +16,66 @@ import java.io.Serializable;
 import programmingtheiot.common.ConfigConst;
 
 /**
- * Shell representation of class for student implementation.
- *
+ * Data container for a single sensor reading (e.g. temperature).
+ * <p>
+ * Field names match the CDA's Python SensorData – the JSON from either
+ * app maps onto the other's container.
  */
 public class SensorData extends BaseIotData implements Serializable
 {
 	// static
 	
+	private static final long serialVersionUID = -2903478310227154326L;
 	
 	// private var's
 	
-    
+	private float value = ConfigConst.DEFAULT_VAL;
+	
 	// constructors
 	
+	/**
+	 * Default. Uses the base class defaults (name, location ID and time stamp).
+	 * 
+	 */
 	public SensorData()
 	{
 		super();
 	}
 	
+	/**
+	 * Constructor that also sets the type ID.
+	 * 
+	 * @param sensorType The sensor type ID (e.g. {@link ConfigConst#TEMP_SENSOR_TYPE}).
+	 */
 	public SensorData(int sensorType)
 	{
 		super();
+		
+		super.setTypeID(sensorType);
 	}
 	
 	
 	// public methods
 	
+	/**
+	 * Returns the sensor reading.
+	 * 
+	 * @return float The value. Default is {@link ConfigConst#DEFAULT_VAL}.
+	 */
 	public float getValue()
 	{
-		return 0.0f;
+		return this.value;
 	}
 	
+	/**
+	 * Sets the sensor reading and updates the time stamp.
+	 * 
+	 * @param val The value to set.
+	 */
 	public void setValue(float val)
 	{
+		super.updateTimeStamp();
+		this.value = val;
 	}
 	
 	/**
@@ -70,11 +97,18 @@ public class SensorData extends BaseIotData implements Serializable
 	
 	// protected methods
 	
-	/* (non-Javadoc)
-	 * @see programmingtheiot.data.BaseIotData#handleUpdateData(programmingtheiot.data.BaseIotData)
+	/**
+	 * Copies the value from another SensorData. Anything else is ignored.
+	 * 
+	 * @param data The SensorData to copy from.
 	 */
 	protected void handleUpdateData(BaseIotData data)
 	{
+		if (data instanceof SensorData) {
+			SensorData sData = (SensorData) data;
+			
+			this.setValue(sData.getValue());
+		}
 	}
 	
 }
