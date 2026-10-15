@@ -137,8 +137,8 @@ public class DeviceDataManager implements IDataMessageListener
 	// public methods
 	
 	/**
-	 * Handles an actuator command response from the CDA. Logs it and warns
-	 * if its error flag is set.
+	 * Handles an actuator command response from the CDA. Logs it and, if it's
+	 * flagged as a response, warns when its error flag is set.
 	 * 
 	 * @param resourceName The resource the response came from.
 	 * @param data The ActuatorData response.
@@ -153,8 +153,8 @@ public class DeviceDataManager implements IDataMessageListener
 			// optional for now – publishing back to the CDA comes in Part 03
 			//this.handleIncomingDataAnalysis(resourceName, data);
 			
-			if (data.hasError()) {
-				_Logger.warning("Error flag set for ActuatorData instance.");
+			if (data.isResponseFlagEnabled() && data.hasError()) {
+				_Logger.warning("Error flag set for ActuatorData response.");
 			}
 			
 			return true;
@@ -189,12 +189,12 @@ public class DeviceDataManager implements IDataMessageListener
 	 * 
 	 * @param resourceName The resource the message came from.
 	 * @param msg The message.
-	 * @return boolean True if msg is non-null; false otherwise.
+	 * @return boolean True if msg is non-null and not empty; false otherwise.
 	 */
 	@Override
 	public boolean handleIncomingMessage(ResourceNameEnum resourceName, String msg)
 	{
-		if (msg != null) {
+		if (msg != null && ! msg.trim().isEmpty()) {
 			_Logger.info("Handling incoming generic message: " + msg);
 			
 			return true;

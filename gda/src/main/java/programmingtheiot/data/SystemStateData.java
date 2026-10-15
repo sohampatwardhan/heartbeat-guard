@@ -36,6 +36,10 @@ public class SystemStateData extends BaseIotData implements Serializable
     
 	// constructors
 	
+	/**
+	 * Default. Uses the base class defaults (name, location ID and time stamp).
+	 * 
+	 */
 	public SystemStateData()
 	{
 		super();
@@ -44,31 +48,63 @@ public class SystemStateData extends BaseIotData implements Serializable
 	
 	// public methods
 	
+	/**
+	 * Adds a SensorData instance to the state. Optional – not implemented yet.
+	 * 
+	 * @param data The SensorData to add.
+	 * @return boolean Always false for now.
+	 */
 	public boolean addSensorData(SensorData data)
 	{
 		return false;
 	}
 	
+	/**
+	 * Adds a SystemPerformanceData instance to the state. Optional – not implemented yet.
+	 * 
+	 * @param data The SystemPerformanceData to add.
+	 * @return boolean Always false for now.
+	 */
 	public boolean addSystemPerformanceData(SystemPerformanceData data)
 	{
 		return false;
 	}
 	
+	/**
+	 * Returns the system state command. Optional – not implemented yet.
+	 * 
+	 * @return int Always 0 for now.
+	 */
 	public int getCommand()
 	{
 		return 0;
 	}
 	
+	/**
+	 * Returns the SensorData list. Optional – not implemented yet.
+	 * 
+	 * @return List Always null for now.
+	 */
 	public List<SensorData> getSensorDataList()
 	{
 		return null;
 	}
 	
+	/**
+	 * Returns the SystemPerformanceData list. Optional – not implemented yet.
+	 * 
+	 * @return List Always null for now.
+	 */
 	public List<SystemPerformanceData> getSystemPerformanceDataList()
 	{
 		return null;
 	}
 	
+	/**
+	 * Sets the system state command. Optional – not implemented yet.
+	 * 
+	 * @param actionCmd The command to set.
+	 */
 	public void setCommand(int actionCmd)
 	{
 	}
@@ -94,8 +130,11 @@ public class SystemStateData extends BaseIotData implements Serializable
 	
 	// protected methods
 	
-	/* (non-Javadoc)
-	 * @see programmingtheiot.data.BaseIotData#handleUpdateData(programmingtheiot.data.BaseIotData)
+	/**
+	 * Copies the subclass fields from another SystemStateData. Optional –
+	 * not implemented yet.
+	 * 
+	 * @param data The SystemStateData to copy from.
 	 */
 	protected void handleUpdateData(BaseIotData data)
 	{

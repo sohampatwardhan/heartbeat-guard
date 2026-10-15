@@ -83,13 +83,20 @@ public class TimeAndValuePayloadData implements Serializable
 	
 	// public methods
 	
+	/**
+	 * Returns the time stamp in milliseconds since the Epoch.
+	 * 
+	 * @return long The time stamp millis.
+	 */
 	public long getTimeStampMillis()
 	{
 		return this.timestamp;
 	}
 
 	/**
-	 * @return
+	 * Returns the value.
+	 * 
+	 * @return float The value.
 	 */
 	public float getValue()
 	{
@@ -97,8 +104,9 @@ public class TimeAndValuePayloadData implements Serializable
 	}
 	
 	/**
+	 * Sets the time stamp in milliseconds since the Epoch.
 	 * 
-	 * @param val
+	 * @param val The time stamp millis to set.
 	 */
 	public void setTimeStampMillis(long val)
 	{
@@ -106,8 +114,9 @@ public class TimeAndValuePayloadData implements Serializable
 	}
 
 	/**
+	 * Sets the value.
 	 * 
-	 * @param val
+	 * @param val The value to set.
 	 */
 	public void setValue(float val)
 	{
