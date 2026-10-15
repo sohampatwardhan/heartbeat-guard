@@ -10,7 +10,6 @@
  */
 
 package programmingtheiot.gda.app;
-
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -24,6 +23,7 @@ import programmingtheiot.data.ActuatorData;
 import programmingtheiot.data.DataUtil;
 import programmingtheiot.data.SensorData;
 import programmingtheiot.data.SystemPerformanceData;
+import programmingtheiot.data.SystemStateData;
 
 import programmingtheiot.gda.connection.CloudClientConnector;
 import programmingtheiot.gda.connection.CoapServerGateway;
@@ -34,9 +34,16 @@ import programmingtheiot.gda.connection.MqttClientConnector;
 import programmingtheiot.gda.connection.RedisPersistenceAdapter;
 import programmingtheiot.gda.connection.SmtpClientConnector;
 
+import programmingtheiot.gda.system.SystemPerformanceManager;
+
 /**
- * Shell representation of class for student implementation.
- *
+ * Central data hub for the GDA. Owns the SystemPerformanceManager and
+ * (in later labs) the MQTT, CoAP, cloud and persistence connections.
+ * <p>
+ * Implements IDataMessageListener – each manager and connection sends its
+ * data here, and this class decides what to do with it. For now each
+ * message is logged and (for sensor and system performance data)
+ * converted to JSON for the future upstream transmission.
  */
 public class DeviceDataManager implements IDataMessageListener
 {
@@ -52,6 +59,7 @@ public class DeviceDataManager implements IDataMessageListener
 	private boolean enableCloudClient = false;
 	private boolean enableSmtpClient = false;
 	private boolean enablePersistenceClient = false;
+	private boolean enableSystemPerf = false;
 	
 	private IActuatorDataListener actuatorDataListener = null;
 	private IPubSubClient mqttClient = null;
@@ -59,16 +67,54 @@ public class DeviceDataManager implements IDataMessageListener
 	private IPersistenceClient persistenceClient = null;
 	private IRequestResponseClient smtpClient = null;
 	private CoapServerGateway coapServer = null;
+	private SystemPerformanceManager sysPerfMgr = null;
 	
 	// constructors
 	
+	/**
+	 * Default. Reads the connection flags from the GatewayDevice section of
+	 * the config file, then creates the managers and connections.
+	 * 
+	 */
 	public DeviceDataManager()
 	{
 		super();
 		
-		initConnections();
+		ConfigUtil configUtil = ConfigUtil.getInstance();
+		
+		this.enableMqttClient =
+			configUtil.getBoolean(
+				ConfigConst.GATEWAY_DEVICE, ConfigConst.ENABLE_MQTT_CLIENT_KEY);
+		
+		this.enableCoapServer =
+			configUtil.getBoolean(
+				ConfigConst.GATEWAY_DEVICE, ConfigConst.ENABLE_COAP_SERVER_KEY);
+		
+		this.enableCloudClient =
+			configUtil.getBoolean(
+				ConfigConst.GATEWAY_DEVICE, ConfigConst.ENABLE_CLOUD_CLIENT_KEY);
+		
+		this.enableSmtpClient =
+			configUtil.getBoolean(
+				ConfigConst.GATEWAY_DEVICE, ConfigConst.ENABLE_SMTP_CLIENT_KEY);
+		
+		this.enablePersistenceClient =
+			configUtil.getBoolean(
+				ConfigConst.GATEWAY_DEVICE, ConfigConst.ENABLE_PERSISTENCE_CLIENT_KEY);
+		
+		initManager();
 	}
 	
+	/**
+	 * Constructor that takes the connection flags directly instead of
+	 * reading them from the config file (useful for tests).
+	 * 
+	 * @param enableMqttClient True to use the MQTT client.
+	 * @param enableCoapClient True to use the CoAP server.
+	 * @param enableCloudClient True to use the cloud client.
+	 * @param enableSmtpClient True to use the SMTP client.
+	 * @param enablePersistenceClient True to use the persistence client.
+	 */
 	public DeviceDataManager(
 		boolean enableMqttClient,
 		boolean enableCoapClient,
@@ -78,64 +124,269 @@ public class DeviceDataManager implements IDataMessageListener
 	{
 		super();
 		
-		initConnections();
+		this.enableMqttClient        = enableMqttClient;
+		this.enableCoapServer        = enableCoapClient;
+		this.enableCloudClient       = enableCloudClient;
+		this.enableSmtpClient        = enableSmtpClient;
+		this.enablePersistenceClient = enablePersistenceClient;
+		
+		initManager();
 	}
 	
 	
 	// public methods
 	
+	/**
+	 * Handles an actuator command response from the CDA. Logs it and warns
+	 * if its error flag is set.
+	 * 
+	 * @param resourceName The resource the response came from.
+	 * @param data The ActuatorData response.
+	 * @return boolean True if data is non-null; false otherwise.
+	 */
 	@Override
 	public boolean handleActuatorCommandResponse(ResourceNameEnum resourceName, ActuatorData data)
 	{
-		return false;
+		if (data != null) {
+			_Logger.info("Handling actuator response: " + data.getName());
+			
+			// optional for now – publishing back to the CDA comes in Part 03
+			//this.handleIncomingDataAnalysis(resourceName, data);
+			
+			if (data.hasError()) {
+				_Logger.warning("Error flag set for ActuatorData instance.");
+			}
+			
+			return true;
+		} else {
+			return false;
+		}
 	}
 
+	/**
+	 * Handles an actuator command request (e.g. from the cloud). Not used
+	 * yet – logs the request only.
+	 * 
+	 * @param resourceName The resource the request is for.
+	 * @param data The ActuatorData command.
+	 * @return boolean True if data is non-null; false otherwise.
+	 */
 	@Override
 	public boolean handleActuatorCommandRequest(ResourceNameEnum resourceName, ActuatorData data)
 	{
-		return false;
+		if (data != null) {
+			_Logger.info("Handling actuator request: " + data.getName());
+			
+			return true;
+		} else {
+			return false;
+		}
 	}
 
+	/**
+	 * Handles a generic incoming message – usually JSON for an ActuatorData
+	 * or SystemStateData instance.
+	 * 
+	 * @param resourceName The resource the message came from.
+	 * @param msg The message.
+	 * @return boolean True if msg is non-null; false otherwise.
+	 */
 	@Override
 	public boolean handleIncomingMessage(ResourceNameEnum resourceName, String msg)
 	{
-		return false;
+		if (msg != null) {
+			_Logger.info("Handling incoming generic message: " + msg);
+			
+			return true;
+		} else {
+			return false;
+		}
 	}
 
+	/**
+	 * Handles a sensor message from the CDA. Logs it, warns if its error
+	 * flag is set and converts it to JSON for the upstream transmission.
+	 * 
+	 * @param resourceName The resource the message came from.
+	 * @param data The SensorData.
+	 * @return boolean True if data is non-null; false otherwise.
+	 */
 	@Override
 	public boolean handleSensorMessage(ResourceNameEnum resourceName, SensorData data)
 	{
-		return false;
+		if (data != null) {
+			_Logger.info("Handling sensor message: " + data.getName());
+			
+			if (data.hasError()) {
+				_Logger.warning("Error flag set for SensorData instance.");
+			}
+			
+			String jsonData = DataUtil.getInstance().sensorDataToJson(data);
+			
+			_Logger.fine("SensorData JSON: " + jsonData);
+			
+			handleUpstreamTransmission(resourceName, jsonData, 0);
+			
+			return true;
+		} else {
+			return false;
+		}
 	}
 
+	/**
+	 * Handles a system performance message (from the GDA's own
+	 * SystemPerformanceManager or the CDA). Logs it, warns if its error flag
+	 * is set and converts it to JSON for the upstream transmission.
+	 * 
+	 * @param resourceName The resource the message came from.
+	 * @param data The SystemPerformanceData.
+	 * @return boolean True if data is non-null; false otherwise.
+	 */
 	@Override
 	public boolean handleSystemPerformanceMessage(ResourceNameEnum resourceName, SystemPerformanceData data)
 	{
-		return false;
+		if (data != null) {
+			_Logger.info("Handling system performance message: " + data.getName());
+			
+			if (data.hasError()) {
+				_Logger.warning("Error flag set for SystemPerformanceData instance.");
+			}
+			
+			String jsonData = DataUtil.getInstance().systemPerformanceDataToJson(data);
+			
+			_Logger.fine("SystemPerformanceData JSON: " + jsonData);
+			
+			handleUpstreamTransmission(resourceName, jsonData, 0);
+			
+			return true;
+		} else {
+			return false;
+		}
 	}
 	
+	/**
+	 * Sets the listener for actuator data. A null listener is ignored.
+	 * 
+	 * @param name The name of the listener (not used yet).
+	 * @param listener The listener to set.
+	 */
+	@Override
 	public void setActuatorDataListener(String name, IActuatorDataListener listener)
 	{
+		if (listener != null) {
+			this.actuatorDataListener = listener;
+		}
 	}
 	
+	/**
+	 * Starts the manager and everything it owns. For now that's only the
+	 * SystemPerformanceManager (if enabled).
+	 * 
+	 */
 	public void startManager()
 	{
+		_Logger.info("Starting DeviceDataManager...");
+		
+		if (this.sysPerfMgr != null) {
+			this.sysPerfMgr.startManager();
+		}
+		
+		// TODO: connect the MQTT / cloud clients and start the CoAP server (Labs 07, 08, 10)
 	}
 	
+	/**
+	 * Stops the manager and everything it owns. For now that's only the
+	 * SystemPerformanceManager (if enabled).
+	 * 
+	 */
 	public void stopManager()
 	{
+		_Logger.info("Stopping DeviceDataManager...");
+		
+		if (this.sysPerfMgr != null) {
+			this.sysPerfMgr.stopManager();
+		}
+		
+		// TODO: disconnect the MQTT / cloud clients and stop the CoAP server (Labs 07, 08, 10)
 	}
 
 	
 	// private methods
 	
 	/**
-	 * Initializes the enabled connections. This will NOT start them, but only create the
-	 * instances that will be used in the {@link #startManager() and #stopManager()) methods.
+	 * Creates the managers and connections this class will use. This does
+	 * NOT start them – see {@link #startManager()} and {@link #stopManager()}.
+	 * <p>
+	 * Only the SystemPerformanceManager is created for now; the connections
+	 * are added in later labs and read their own settings from the config file.
 	 * 
 	 */
-	private void initConnections()
+	private void initManager()
 	{
+		ConfigUtil configUtil = ConfigUtil.getInstance();
+		
+		this.enableSystemPerf =
+			configUtil.getBoolean(ConfigConst.GATEWAY_DEVICE, ConfigConst.ENABLE_SYSTEM_PERF_KEY);
+		
+		if (this.enableSystemPerf) {
+			this.sysPerfMgr = new SystemPerformanceManager();
+			this.sysPerfMgr.setDataMessageListener(this);
+		}
+		
+		if (this.enableMqttClient) {
+			// TODO: implement this in Lab Module 7
+		}
+		
+		if (this.enableCoapServer) {
+			// TODO: implement this in Lab Module 8
+		}
+		
+		if (this.enableCloudClient) {
+			// TODO: implement this in Lab Module 10
+		}
+		
+		if (this.enablePersistenceClient) {
+			// TODO: implement this as an optional exercise in Lab Module 5
+		}
+	}
+	
+	/**
+	 * Analyzes an actuator response from the CDA. Empty for now – it will
+	 * publish back to the CDA over MQTT or CoAP in Part 03.
+	 * 
+	 * @param resourceName The resource the data came from.
+	 * @param data The ActuatorData.
+	 */
+	private void handleIncomingDataAnalysis(ResourceNameEnum resourceName, ActuatorData data)
+	{
+		_Logger.fine("Analyzing incoming actuator data: " + data);
+	}
+	
+	/**
+	 * Analyzes a system state command. Empty for now – the GDA handles
+	 * these internally.
+	 * 
+	 * @param resourceName The resource the data came from.
+	 * @param data The SystemStateData.
+	 */
+	private void handleIncomingDataAnalysis(ResourceNameEnum resourceName, SystemStateData data)
+	{
+		_Logger.fine("Analyzing incoming system state data: " + data);
+	}
+	
+	/**
+	 * Sends JSON to the cloud service. Empty for now – added in Part 03.
+	 * 
+	 * @param resourceName The resource the data is for.
+	 * @param jsonData The JSON to send.
+	 * @param qos The MQTT QoS level (not used yet).
+	 * @return boolean False until the cloud connection is implemented.
+	 */
+	private boolean handleUpstreamTransmission(ResourceNameEnum resourceName, String jsonData, int qos)
+	{
+		_Logger.fine("Upstream transmission not implemented yet: " + resourceName);
+		
+		return false;
 	}
 	
 }
