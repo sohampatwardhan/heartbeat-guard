@@ -15,7 +15,6 @@ import org.apache.commons.cli.*;
 
 import programmingtheiot.common.ConfigConst;
 import programmingtheiot.common.ConfigUtil;
-import programmingtheiot.gda.system.SystemPerformanceManager;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -23,7 +22,8 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * Main GDA application.
+ * Main GDA application. Creates the DeviceDataManager, which owns the
+ * SystemPerformanceManager and (in later labs) the connections.
  * 
  */
 public class GatewayDeviceApp
@@ -39,14 +39,13 @@ public class GatewayDeviceApp
 	
 	private String configFile = ConfigConst.DEFAULT_CONFIG_FILE_NAME;
 
-	private SystemPerformanceManager sysPerfMgr = null;
+	private DeviceDataManager dataMgr = null;
 
 	// constructors
 	
 	/**
-	 * Default.
+	 * Default. Creates the DeviceDataManager.
 	 * 
-	 * @param configFile
 	 */
 	public GatewayDeviceApp()
 	{
@@ -54,7 +53,7 @@ public class GatewayDeviceApp
 
 		_Logger.info("Initializing GDA...");
 
-		this.sysPerfMgr = new SystemPerformanceManager();
+		this.dataMgr = new DeviceDataManager();
 	}
 	
 	
@@ -63,7 +62,7 @@ public class GatewayDeviceApp
 	/**
 	 * Main application entry point.
 	 * 
-	 * @param args
+	 * @param args The command line args (e.g. -c for a custom config file).
 	 */
 	public static void main(String[] args)
 	{
@@ -112,6 +111,7 @@ public class GatewayDeviceApp
 	 * in-memory content should be overridden with the command line argument(s).
 	 * 
 	 * @param args The non-null and non-empty args array.
+	 * @return Map The parsed args (e.g. the config file path).
 	 */
 	private static Map<String, String> parseArgs(String[] args)
 	{
@@ -153,13 +153,9 @@ public class GatewayDeviceApp
 		_Logger.info("Starting GDA...");
 		
 		try {
-			if (this.sysPerfMgr.startManager()) {
-				_Logger.info("GDA started successfully.");
-			} else {
-				_Logger.warning("Failed to start system performance manager!");
+			this.dataMgr.startManager();
 
-				stopApp(-1);
-			}
+			_Logger.info("GDA started successfully.");
 		} catch (Exception e) {
 			_Logger.log(Level.SEVERE, "Failed to start GDA. Exiting.", e);
 			
@@ -170,18 +166,16 @@ public class GatewayDeviceApp
 	/**
 	 * Stops the application.
 	 * 
-	 * @param code The exit code to pass to {@link System.exit()}
+	 * @param code The exit code to pass to {@link System#exit(int)}
 	 */
 	public void stopApp(int code)
 	{
 		_Logger.info("Stopping GDA...");
 		
 		try {
-			if (this.sysPerfMgr.stopManager()) {
-				_Logger.log(Level.INFO, "GDA stopped successfully with exit code {0}.", code);
-			} else {
-				_Logger.warning("Failed to stop system performance manager!");
-			}
+			this.dataMgr.stopManager();
+
+			_Logger.log(Level.INFO, "GDA stopped successfully with exit code {0}.", code);
 		} catch (Exception e) {
 			_Logger.log(Level.SEVERE, "Failed to cleanly stop GDA. Exiting.", e);
 		}

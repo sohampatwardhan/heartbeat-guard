@@ -26,7 +26,8 @@ import programmingtheiot.data.SystemPerformanceData;
 
 /**
  * Manages collection of system performance telemetry (CPU and memory)
- * on a scheduled interval for the Gateway Device App (GDA).
+ * on a scheduled interval for the Gateway Device App (GDA). Each reading
+ * is sent to the data message listener as SystemPerformanceData.
  *
  */
 public class SystemPerformanceManager
@@ -48,12 +49,15 @@ public class SystemPerformanceManager
 	private Runnable taskRunner = null;
 	private boolean isStarted = false;
 
+	private String locationID = ConfigConst.NOT_SET;
+	private IDataMessageListener dataMsgListener = null;
+
 
 	// constructors
 
 	/**
-	 * Default. Reads the poll rate from configuration and initializes the
-	 * scheduler and the CPU / memory utilization tasks.
+	 * Default. Reads the poll rate and location ID from configuration and
+	 * initializes the scheduler and the CPU / memory utilization tasks.
 	 */
 	public SystemPerformanceManager()
 	{
@@ -64,6 +68,12 @@ public class SystemPerformanceManager
 		if (this.pollRate <= 0) {
 			this.pollRate = ConfigConst.DEFAULT_POLL_CYCLES;
 		}
+
+		// the issue's sample uses LOCATION_ID_PROP ("locationID"), but the
+		// config key is deviceLocationID – using that one picks up the real value
+		this.locationID =
+			ConfigUtil.getInstance().getProperty(
+				ConfigConst.GATEWAY_DEVICE, ConfigConst.DEVICE_LOCATION_ID_KEY, ConfigConst.NOT_SET);
 
 		this.schedExecSvc   = Executors.newScheduledThreadPool(1);
 		this.sysCpuUtilTask = new SystemCpuUtilTask();
@@ -78,7 +88,8 @@ public class SystemPerformanceManager
 	// public methods
 
 	/**
-	 * Retrieves the current CPU and memory utilization values and logs them.
+	 * Retrieves the current CPU and memory utilization values, logs them and
+	 * passes them to the data message listener (if set) as SystemPerformanceData.
 	 */
 	public void handleTelemetry()
 	{
@@ -86,15 +97,28 @@ public class SystemPerformanceManager
 		float memUtil = this.sysMemUtilTask.getTelemetryValue();
 
 		_Logger.info("CPU utilization: " + cpuUtil + ", Mem utilization: " + memUtil);
+
+		SystemPerformanceData spd = new SystemPerformanceData();
+		spd.setLocationID(this.locationID);
+		spd.setCpuUtilization(cpuUtil);
+		spd.setMemoryUtilization(memUtil);
+
+		if (this.dataMsgListener != null) {
+			this.dataMsgListener.handleSystemPerformanceMessage(
+				ResourceNameEnum.GDA_SYSTEM_PERF_MSG_RESOURCE, spd);
+		}
 	}
 
 	/**
-	 * Sets the data message listener for this manager.
+	 * Sets the data message listener for this manager. A null listener is ignored.
 	 *
-	 * @param listener The listener instance to set.
+	 * @param listener The listener that receives each SystemPerformanceData.
 	 */
 	public void setDataMessageListener(IDataMessageListener listener)
 	{
+		if (listener != null) {
+			this.dataMsgListener = listener;
+		}
 	}
 
 	/**

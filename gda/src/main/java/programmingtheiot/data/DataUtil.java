@@ -10,28 +10,30 @@
  */
 
 package programmingtheiot.data;
-
-import java.nio.file.FileSystems;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.List;
+import java.util.logging.Logger;
 
 import com.google.gson.Gson;
 
 /**
- * Shell representation of class for student implementation.
- *
+ * Singleton that converts the GDA data containers to and from JSON using Gson.
+ * <p>
+ * Gson writes each field under its Java name – these match the CDA's Python
+ * attribute names, so JSON from the CDA loads into the GDA containers and
+ * vice versa. Keys with no matching field are ignored.
  */
 public class DataUtil
 {
 	// static
+	
+	private static final Logger _Logger =
+		Logger.getLogger(DataUtil.class.getName());
 	
 	private static final DataUtil _Instance = new DataUtil();
 
 	/**
 	 * Returns the Singleton instance of this class.
 	 * 
-	 * @return ConfigUtil
+	 * @return DataUtil
 	 */
 	public static final DataUtil getInstance()
 	{
@@ -40,6 +42,9 @@ public class DataUtil
 	
 	
 	// private var's
+	
+	// Gson is thread-safe, so one instance is shared by all conversions
+	private Gson gson = null;
 	
 	
 	// constructors
@@ -51,59 +56,170 @@ public class DataUtil
 	private DataUtil()
 	{
 		super();
+		
+		this.gson = new Gson();
 	}
 	
 	
 	// public methods
 	
+	/**
+	 * Converts an ActuatorData instance to JSON.
+	 * 
+	 * @param actuatorData The ActuatorData to convert.
+	 * @return String The JSON, or null if actuatorData is null.
+	 */
 	public String actuatorDataToJson(ActuatorData actuatorData)
 	{
-		return null;
+		return toJson(actuatorData);
 	}
 	
+	/**
+	 * Converts an ActuatorData instance to time and value JSON (time stamp
+	 * millis and value only).
+	 * 
+	 * @param actuatorData The ActuatorData to convert.
+	 * @return String The JSON, or null if actuatorData is null.
+	 */
 	public String actuatorDataToTimeAndValueJson(ActuatorData actuatorData)
 	{
-		return null;
+		if (actuatorData == null) {
+			return null;
+		}
+		
+		return toJson(new TimeAndValuePayloadData(actuatorData));
 	}
 	
+	/**
+	 * Converts a SensorData instance to JSON.
+	 * 
+	 * @param sensorData The SensorData to convert.
+	 * @return String The JSON, or null if sensorData is null.
+	 */
 	public String sensorDataToJson(SensorData sensorData)
 	{
-		return null;
+		return toJson(sensorData);
 	}
 	
+	/**
+	 * Converts a SensorData instance to time and value JSON (time stamp
+	 * millis and value only).
+	 * 
+	 * @param sensorData The SensorData to convert.
+	 * @return String The JSON, or null if sensorData is null.
+	 */
 	public String sensorDataToTimeAndValueJson(SensorData sensorData)
 	{
-		return null;
+		if (sensorData == null) {
+			return null;
+		}
+		
+		return toJson(new TimeAndValuePayloadData(sensorData));
 	}
 	
+	/**
+	 * Converts a SystemPerformanceData instance to JSON.
+	 * 
+	 * @param sysPerfData The SystemPerformanceData to convert.
+	 * @return String The JSON, or null if sysPerfData is null.
+	 */
 	public String systemPerformanceDataToJson(SystemPerformanceData sysPerfData)
 	{
-		return null;
+		return toJson(sysPerfData);
 	}
 	
+	/**
+	 * Converts a SystemStateData instance to JSON.
+	 * 
+	 * @param sysStateData The SystemStateData to convert.
+	 * @return String The JSON, or null if sysStateData is null.
+	 */
 	public String systemStateDataToJson(SystemStateData sysStateData)
 	{
-		return null;
+		return toJson(sysStateData);
 	}
 	
+	/**
+	 * Converts JSON to a new ActuatorData instance.
+	 * 
+	 * @param jsonData The JSON to convert.
+	 * @return ActuatorData The new instance, or null if jsonData is null or empty.
+	 */
 	public ActuatorData jsonToActuatorData(String jsonData)
 	{
-		return null;
+		return fromJson(jsonData, ActuatorData.class);
 	}
 	
+	/**
+	 * Converts JSON to a new SensorData instance.
+	 * 
+	 * @param jsonData The JSON to convert.
+	 * @return SensorData The new instance, or null if jsonData is null or empty.
+	 */
 	public SensorData jsonToSensorData(String jsonData)
 	{
-		return null;
+		return fromJson(jsonData, SensorData.class);
 	}
 	
+	/**
+	 * Converts JSON to a new SystemPerformanceData instance.
+	 * 
+	 * @param jsonData The JSON to convert.
+	 * @return SystemPerformanceData The new instance, or null if jsonData is null or empty.
+	 */
 	public SystemPerformanceData jsonToSystemPerformanceData(String jsonData)
 	{
-		return null;
+		return fromJson(jsonData, SystemPerformanceData.class);
 	}
 	
+	/**
+	 * Converts JSON to a new SystemStateData instance.
+	 * 
+	 * @param jsonData The JSON to convert.
+	 * @return SystemStateData The new instance, or null if jsonData is null or empty.
+	 */
 	public SystemStateData jsonToSystemStateData(String jsonData)
 	{
-		return null;
+		return fromJson(jsonData, SystemStateData.class);
+	}
+	
+	
+	// private methods
+	
+	/**
+	 * Converts any object to JSON using the shared Gson instance.
+	 * 
+	 * @param obj The object to convert.
+	 * @return String The JSON, or null if obj is null.
+	 */
+	private String toJson(Object obj)
+	{
+		if (obj == null) {
+			_Logger.fine("Data is null. Returning null.");
+			
+			return null;
+		}
+		
+		return this.gson.toJson(obj);
+	}
+	
+	/**
+	 * Converts JSON to a new instance of the given type using the shared Gson instance.
+	 * 
+	 * @param <T> The data container type.
+	 * @param jsonData The JSON to convert.
+	 * @param type The class to create.
+	 * @return T The new instance, or null if jsonData is null or empty.
+	 */
+	private <T> T fromJson(String jsonData, Class<T> type)
+	{
+		if (jsonData == null || jsonData.trim().isEmpty()) {
+			_Logger.warning("JSON data is empty or null. Returning null.");
+			
+			return null;
+		}
+		
+		return this.gson.fromJson(jsonData, type);
 	}
 	
 }
