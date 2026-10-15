@@ -10,10 +10,6 @@ on:
 jobs:
   unit-tests:
     runs-on: ubuntu-latest
-    env:
-      # Unit test classes for components not yet implemented (later lab modules).
-      # Remove an entry once its lab is done so the test starts gating merges.
-      PENDING_TESTS: '!ActuatorDataTest,!DataUtilTest,!SystemPerformanceDataTest'
     steps:
       - uses: actions/checkout@v4
 
@@ -26,8 +22,11 @@ jobs:
       - name: Compile
         run: mvn -B -ntp test-compile
 
+      # Every unit test class under programmingtheiot.unit runs (Lab 05 implemented the
+      # last pending ones). To skip one for a later lab, add ',!ClassNameTest' to -Dtest.
+      # Integration tests aren't run here – most need the CDA, a broker or a 60 s wait.
       - name: Run unit tests
-        run: mvn -B -ntp test -Dtest="programmingtheiot.unit.**.*Test,${PENDING_TESTS}"
+        run: mvn -B -ntp test -Dtest="programmingtheiot.unit.**.*Test"
 
       - name: Upload test reports
         if: always()
