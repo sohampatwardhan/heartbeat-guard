@@ -59,7 +59,7 @@ class DeviceDataManagerWithCommsTest(unittest.TestCase):
 	#@unittest.skip("Ignore for now.")
 	def testStartAndStopManagerWithMqtt(self):
 		"""
-		NOTE: Be sure to enable CoAP by setting the following flag to True
+		NOTE: Be sure to enable MQTT by setting the following flags
 		within PiotConfig.props
 		enableMqttClient = True
 		enableCoapClient = False
@@ -68,7 +68,9 @@ class DeviceDataManagerWithCommsTest(unittest.TestCase):
 		ddMgr = DeviceDataManager()
 		ddMgr.startManager()
 		
-		mqttClient = MqttClientConnector()
+		# use a clientID distinct from the DeviceDataManager's client, which
+		# uses the deviceLocationID, or the broker disconnects one of them
+		mqttClient = MqttClientConnector(clientID = 'CDADeviceDataManagerCommsTest001')
 		mqttClient.connectClient()
 		
 		ad = ActuatorData()
