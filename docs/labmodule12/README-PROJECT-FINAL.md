@@ -1,6 +1,7 @@
 # Lab Module 12 - Semester Project - Final Write-up
 
-NOTE: Be sure to implement all the Lab Module 12 requirements listed at [Lab Module 12](https://github.com/orgs/programming-the-iot/projects/1#column-10488565).
+>[!NOTE]
+> Be sure to implement all the Lab Module 12 requirements listed at [Lab Module 12](https://github.com/orgs/programming-the-iot/projects/1#column-10488565).
 
 
 ## Description
@@ -75,9 +76,10 @@ Write 1 to 2 paragraphs describing your design.
 
 ### Screen Shots Representing Visualized Data
 
-NOTE: Include (at least) TWO (2) screen shots - one showing at least 1 hour
-of time-series data from the CDA, and one showing an event being triggered
-that results in an actuation event sent to your GDA and then to your CDA.
+>[!NOTE]
+> Include (at least) TWO (2) screen shots - one showing at least 1 hour
+> of time-series data from the CDA, and one showing an event being triggered
+> that results in an actuation event sent to your GDA and then to your CDA.
 
 
 
