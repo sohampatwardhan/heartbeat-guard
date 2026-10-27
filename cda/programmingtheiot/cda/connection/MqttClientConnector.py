@@ -47,19 +47,19 @@ class MqttClientConnector(IPubSubClient):
 	def disconnectClient(self) -> bool:
 		pass
 		
-	def onConnect(self, client, userdata, flags, rc):
+	def onConnect(self, client, userdata, flags, reason_code, properties):
 		pass
 		
-	def onDisconnect(self, client, userdata, rc):
+	def onDisconnect(self, client, userdata, flags, reason_code, properties):
 		pass
 		
 	def onMessage(self, client, userdata, msg):
 		pass
 			
-	def onPublish(self, client, userdata, mid):
+	def onPublish(self, client, userdata, mid, reason_code, properties):
 		pass
 	
-	def onSubscribe(self, client, userdata, mid, granted_qos):
+	def onSubscribe(self, client, userdata, mid, reason_codes, properties):
 		pass
 	
 	def onActuatorCommandMessage(self, client, userdata, msg):
