@@ -144,3 +144,115 @@ jobs:
         run: |
           cat sense_emu_gui.log || true
           cat xvfb.log || true
+
+  # Lab Module 06: runs the MQTT integration tests against a local Mosquitto broker.
+  # Most of these tests have no assertions, and errors in paho-mqtt callbacks happen
+  # on its network thread without failing the test, so the job also checks the test
+  # output for tracebacks and the broker's verbose log for the expected packets.
+  mqtt-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/tests
+      MQTT_TESTS: >-
+        tests.integration.connection.test_MqttClientConnector
+        tests.integration.connection.test_MqttClientControlPacket
+        tests.integration.app.test_DeviceDataManagerWithMqttClientOnly
+      # test_MqttClientConnector methods that must run (not be skipped)
+      REQUIRED_TESTS: >-
+        testConnectAndDisconnect
+        testConnectAndCDAManagementStatusPubSub
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          cache: pip
+
+      - name: Install Mosquitto
+        timeout-minutes: 5
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mosquitto
+          # stop the packaged service so the broker below can log verbosely on port 1883
+          sudo systemctl stop mosquitto || true
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Start Mosquitto
+        timeout-minutes: 1
+        run: |
+          setsid nohup mosquitto -v > mosquitto.log 2>&1 < /dev/null &
+          for i in $(seq 1 15); do
+            grep -q 'running' mosquitto.log && break
+            sleep 1
+          done
+          cat mosquitto.log
+
+      - name: Run MQTT integration tests
+        timeout-minutes: 10
+        run: |
+          status=0
+          for module in $MQTT_TESTS; do
+            echo "::group::$module"
+            timeout 300 python -m unittest -v "$module" 2>&1 | tee "$module.log"
+            [ "${PIPESTATUS[0]}" -eq 0 ] || { status=1; echo "::error::$module failed"; }
+            echo "::endgroup::"
+            if grep -qE 'Traceback|Exception in thread' "$module.log"; then
+              status=1; echo "::error::$module logged an exception"
+            fi
+          done
+          for t in $REQUIRED_TESTS; do
+            if grep -qE "^$t .*(skipped|FAIL|ERROR)" tests.integration.connection.test_MqttClientConnector.log; then
+              status=1; echo "::error::$t was skipped or failed"
+            fi
+          done
+          exit $status
+
+      # mosquitto -v logs each packet as 'Received <TYPE> from <client>' or
+      # 'Sending <TYPE> to <client>' (CONNECT as 'New client connected ... as <client>')
+      - name: Check broker log for the expected MQTT packets
+        run: |
+          status=0
+          check() {
+            if grep -qE "$1" mosquitto.log; then
+              echo "found: $1"
+            else
+              status=1; echo "::error::not in broker log: $1"
+            fi
+          }
+          # all 14 MQTT 3.1.1 control packet types (test_MqttClientControlPacket)
+          c=CDAMqttControlPacketTest001
+          check "New client connected .* as $c "
+          check "Sending CONNACK to $c "
+          check "Received SUBSCRIBE from $c$"
+          check "Sending SUBACK to $c$"
+          check "Received PUBLISH from $c .*q1"
+          check "Sending PUBACK to $c "
+          check "Received PUBLISH from $c .*q2"
+          check "Sending PUBREC to $c "
+          check "Received PUBREL from $c "
+          check "Sending PUBCOMP to $c "
+          check "Received UNSUBSCRIBE from $c$"
+          check "Sending UNSUBACK to $c$"
+          check "Received PINGREQ from $c$"
+          check "Sending PINGRESP to $c$"
+          check "Received DISCONNECT from $c$"
+          # pub/sub round trip on the management status topic (test_MqttClientConnector)
+          c=CDAMqttClientConnectorTest001
+          check "Received SUBSCRIBE from $c$"
+          check "Received PUBLISH from $c .*PIOT/ConstrainedDevice/MgmtStatusMsg"
+          check "Sending PUBLISH to $c .*PIOT/ConstrainedDevice/MgmtStatusMsg"
+          check "Received UNSUBSCRIBE from $c$"
+          # DeviceDataManager's client (deviceLocationID) receives the test's actuator command
+          check "Received SUBSCRIBE from constraineddevice001$"
+          check "Received PUBLISH from CDADeviceDataManagerMqttOnlyTest001 .*PIOT/ConstrainedDevice/ActuatorCmd"
+          check "Sending PUBLISH to constraineddevice001 .*PIOT/ConstrainedDevice/ActuatorCmd"
+          check "Received UNSUBSCRIBE from constraineddevice001$"
+          exit $status
+
+      - name: Mosquitto log
+        if: always()
+        run: cat mosquitto.log || true
