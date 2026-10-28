@@ -35,8 +35,9 @@ from programmingtheiot.data.SystemPerformanceData import SystemPerformanceData
 class DeviceDataManager(IDataMessageListener):
 	"""
 	Core coordinator of the CDA. Creates the system performance, sensor,
-	and actuator managers (each with this instance as its data message
-	listener), caches the latest data, and applies simple on-device
+	and actuator managers and the MQTT client (each with this instance as
+	its data message listener), connects the MQTT client and subscribes it
+	to actuator commands on start, caches the latest data, and applies simple on-device
 	analytics: when handleTempChangeOnDevice is enabled, a temperature
 	reading outside the configured HVAC trigger range turns the HVAC on,
 	otherwise it is turned off.
@@ -67,8 +68,13 @@ class DeviceDataManager(IDataMessageListener):
 		self.sensorAdapterMgr   = None
 		self.actuatorAdapterMgr = None
 
-		# not used until Part III, but declared now
+		self.enableMqttClient   = \
+			self.configUtil.getBoolean( \
+				section = ConfigConst.CONSTRAINED_DEVICE, key = ConfigConst.ENABLE_MQTT_CLIENT_KEY)
+
 		self.mqttClient         = None
+
+		# not used until later lab modules, but declared now
 		self.coapClient         = None
 		self.coapServer         = None
 
@@ -93,6 +99,12 @@ class DeviceDataManager(IDataMessageListener):
 		if self.enableActuation:
 			self.actuatorAdapterMgr = ActuatorAdapterManager(dataMsgListener = self)
 			logging.info("Local actuation capabilities enabled")
+
+		if self.enableMqttClient:
+			# uses the deviceLocationID as its MQTT client ID
+			self.mqttClient = MqttClientConnector()
+			self.mqttClient.setDataMessageListener(self)
+			logging.info("MQTT client enabled")
 
 		self.handleTempChangeOnDevice = \
 			self.configUtil.getBoolean( \
@@ -255,7 +267,9 @@ class DeviceDataManager(IDataMessageListener):
 
 	def startManager(self):
 		"""
-		Starts the system performance and sensor managers.
+		Starts the system performance and sensor managers, then connects the
+		MQTT client (if enabled) and subscribes it to the actuator command
+		topic.
 		"""
 		logging.info("Starting DeviceDataManager...")
 
@@ -265,11 +279,22 @@ class DeviceDataManager(IDataMessageListener):
 		if self.sensorAdapterMgr:
 			self.sensorAdapterMgr.startManager()
 
+		if self.mqttClient:
+			# connectClient() returns before the broker's CONNACK; paho-mqtt
+			# sends the SUBSCRIBE after the CONNECT, so it's still accepted
+			if self.mqttClient.connectClient():
+				self.mqttClient.subscribeToTopic( \
+					ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE, callback = None, qos = ConfigConst.DEFAULT_QOS)
+			else:
+				logging.warning("Failed to connect MQTT client to broker.")
+
 		logging.info("Started DeviceDataManager.")
 
 	def stopManager(self):
 		"""
-		Stops the system performance and sensor managers.
+		Stops the system performance and sensor managers, then unsubscribes
+		the MQTT client (if enabled) from the actuator command topic and
+		disconnects it.
 		"""
 		logging.info("Stopping DeviceDataManager...")
 
@@ -278,6 +303,10 @@ class DeviceDataManager(IDataMessageListener):
 
 		if self.sensorAdapterMgr:
 			self.sensorAdapterMgr.stopManager()
+
+		if self.mqttClient:
+			self.mqttClient.unsubscribeFromTopic(ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE)
+			self.mqttClient.disconnectClient()
 
 		logging.info("Stopped DeviceDataManager.")
 
