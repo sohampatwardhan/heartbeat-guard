@@ -52,12 +52,19 @@ public class MqttClientConnectorTest
 	// test setup methods
 	
 	/**
-	 * @throws java.lang.Exception
+	 * Creates the MqttClientConnector with its own client ID, so the test
+	 * can run alongside the GDA.
+	 *
+	 * @throws java.lang.Exception If the setup fails.
 	 */
 	@Before
 	public void setUp() throws Exception
 	{
 		this.mqttClient = new MqttClientConnector();
+
+		// use a client ID distinct from a running GDA's, or the broker
+		// will keep disconnecting one of the two clients
+		this.mqttClient.setClientID("GDAMqttClientConnectorTest001");
 	}
 	
 	/**

@@ -37,8 +37,9 @@ import programmingtheiot.gda.connection.SmtpClientConnector;
 import programmingtheiot.gda.system.SystemPerformanceManager;
 
 /**
- * Central data hub for the GDA. Owns the SystemPerformanceManager and
- * (in later labs) the MQTT, CoAP, cloud and persistence connections.
+ * Central data hub for the GDA. Owns the SystemPerformanceManager and the
+ * MQTT client (MqttClientConnector), and in later labs the CoAP, cloud and
+ * persistence connections.
  * <p>
  * Implements IDataMessageListener – each manager and connection sends its
  * data here, and this class decides what to do with it. For now each
@@ -279,25 +280,44 @@ public class DeviceDataManager implements IDataMessageListener
 	}
 	
 	/**
-	 * Starts the manager and everything it owns. For now that's only the
-	 * SystemPerformanceManager (if enabled).
-	 * 
+	 * Starts the manager and everything it owns (each only if enabled). The
+	 * MQTT client connects to the broker and subscribes to the GDA management
+	 * status topic and the CDA's actuator response, sensor and system
+	 * performance topics, then the SystemPerformanceManager starts.
+	 *
 	 */
 	public void startManager()
 	{
 		_Logger.info("Starting DeviceDataManager...");
-		
+
+		if (this.mqttClient != null) {
+			if (this.mqttClient.connectClient()) {
+				_Logger.info("Successfully connected MQTT client to broker.");
+
+				int qos = ConfigConst.DEFAULT_QOS;
+
+				// these move to MqttClientConnector.connectComplete() in Lab Module 10
+				this.mqttClient.subscribeToTopic(ResourceNameEnum.GDA_MGMT_STATUS_MSG_RESOURCE, qos);
+				this.mqttClient.subscribeToTopic(ResourceNameEnum.CDA_ACTUATOR_RESPONSE_RESOURCE, qos);
+				this.mqttClient.subscribeToTopic(ResourceNameEnum.CDA_SENSOR_MSG_RESOURCE, qos);
+				this.mqttClient.subscribeToTopic(ResourceNameEnum.CDA_SYSTEM_PERF_MSG_RESOURCE, qos);
+			} else {
+				_Logger.severe("Failed to connect MQTT client to broker.");
+			}
+		}
+
 		if (this.sysPerfMgr != null) {
 			this.sysPerfMgr.startManager();
 		}
-		
-		// TODO: connect the MQTT / cloud clients and start the CoAP server (Labs 07, 08, 10)
+
+		// TODO: connect the cloud client and start the CoAP server (Labs 08, 10)
 	}
 	
 	/**
-	 * Stops the manager and everything it owns. For now that's only the
-	 * SystemPerformanceManager (if enabled).
-	 * 
+	 * Stops the manager and everything it owns (each only if enabled). The
+	 * SystemPerformanceManager stops first, then the MQTT client unsubscribes
+	 * from the topics subscribed to in {@link #startManager()} and disconnects.
+	 *
 	 */
 	public void stopManager()
 	{
@@ -306,8 +326,22 @@ public class DeviceDataManager implements IDataMessageListener
 		if (this.sysPerfMgr != null) {
 			this.sysPerfMgr.stopManager();
 		}
-		
-		// TODO: disconnect the MQTT / cloud clients and stop the CoAP server (Labs 07, 08, 10)
+
+		if (this.mqttClient != null) {
+			// these match the subscriptions in startManager()
+			this.mqttClient.unsubscribeFromTopic(ResourceNameEnum.GDA_MGMT_STATUS_MSG_RESOURCE);
+			this.mqttClient.unsubscribeFromTopic(ResourceNameEnum.CDA_ACTUATOR_RESPONSE_RESOURCE);
+			this.mqttClient.unsubscribeFromTopic(ResourceNameEnum.CDA_SENSOR_MSG_RESOURCE);
+			this.mqttClient.unsubscribeFromTopic(ResourceNameEnum.CDA_SYSTEM_PERF_MSG_RESOURCE);
+
+			if (this.mqttClient.disconnectClient()) {
+				_Logger.info("Successfully disconnected MQTT client from broker.");
+			} else {
+				_Logger.severe("Failed to disconnect MQTT client from broker.");
+			}
+		}
+
+		// TODO: disconnect the cloud client and stop the CoAP server (Labs 08, 10)
 	}
 
 	
@@ -317,8 +351,9 @@ public class DeviceDataManager implements IDataMessageListener
 	 * Creates the managers and connections this class will use. This does
 	 * NOT start them – see {@link #startManager()} and {@link #stopManager()}.
 	 * <p>
-	 * Only the SystemPerformanceManager is created for now; the connections
-	 * are added in later labs and read their own settings from the config file.
+	 * The SystemPerformanceManager and the MqttClientConnector are created
+	 * for now, with this class as their listener; the other connections are
+	 * added in later labs. Each reads its own settings from the config file.
 	 * 
 	 */
 	private void initManager()
@@ -334,7 +369,10 @@ public class DeviceDataManager implements IDataMessageListener
 		}
 		
 		if (this.enableMqttClient) {
-			// TODO: implement this in Lab Module 7
+			this.mqttClient = new MqttClientConnector();
+
+			// not used until Lab Module 10, when incoming messages are passed on
+			this.mqttClient.setDataMessageListener(this);
 		}
 		
 		if (this.enableCoapServer) {
