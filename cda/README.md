@@ -44,8 +44,8 @@ The lab write-ups are in [sohampatwardhan/book-exercise-docs](https://github.com
 | 02 | Create initial apps | Done ([#1](https://github.com/sohampatwardhan/cda-python-components/pull/1)) | `SystemPerformanceManager` with the CPU and memory tasks on an APScheduler job | [README-CDA](https://github.com/sohampatwardhan/book-exercise-docs/blob/default/labmodule02/README-CDA.md) |
 | 03 | Data simulation | Done ([#2](https://github.com/sohampatwardhan/cda-python-components/pull/2)) | Data containers, sensor and actuator simulators, adapter managers, `DeviceDataManager` with the HVAC rule | [README-CDA](https://github.com/sohampatwardhan/book-exercise-docs/blob/default/labmodule03/README-CDA.md) |
 | 04 | Data emulation | Done ([#4](https://github.com/sohampatwardhan/cda-python-components/pull/4), CI from [#3](https://github.com/sohampatwardhan/cda-python-components/pull/3)) | Sense-Emu sensor and actuator emulator tasks, loaded when `enableEmulator = True` | [README-CDA](https://github.com/sohampatwardhan/book-exercise-docs/blob/default/labmodule04/README-CDA.md) |
-| 05 | Data management | Pending | `DataUtil` JSON conversion (its unit tests are skipped in CI for now) | [README-CDA](https://github.com/sohampatwardhan/book-exercise-docs/blob/default/labmodule05/README-CDA.md) |
-| 06 | MQTT client (CDA) | Pending | `MqttClientConnector` | [README-CDA](https://github.com/sohampatwardhan/book-exercise-docs/blob/default/labmodule06/README-CDA.md) |
+| 05 | Data management | Done ([#8](https://github.com/sohampatwardhan/cda-python-components/pull/8)) | `DataUtil` JSON conversion; `SystemPerformanceManager` sends `SystemPerformanceData` to the listener | [README-CDA](https://github.com/sohampatwardhan/book-exercise-docs/blob/default/labmodule05/README-CDA.md) |
+| 06 | MQTT client (CDA) | In review | `MqttClientConnector` (paho-mqtt 2.x) connected into `DeviceDataManager`, the control packet test and the `mqtt-tests` CI job | [README-CDA](https://github.com/sohampatwardhan/book-exercise-docs/blob/default/labmodule06/README-CDA.md) |
 | 07 | MQTT client (GDA) | Pending | GDA only | n/a |
 | 08 | CoAP server | Pending | `CoapServerAdapter` and resource handlers | [README-CDA](https://github.com/sohampatwardhan/book-exercise-docs/blob/default/labmodule08/README-CDA.md) |
 | 09 | CoAP clients | Pending | `CoapClientConnector` | [README-CDA](https://github.com/sohampatwardhan/book-exercise-docs/blob/default/labmodule09/README-CDA.md) |
@@ -53,7 +53,7 @@ The lab write-ups are in [sohampatwardhan/book-exercise-docs](https://github.com
 | 11 | Cloud integration | Pending | GDA and CSF only | n/a |
 | 12 | Semester project | Pending | | [README-CDA](https://github.com/sohampatwardhan/book-exercise-docs/blob/default/labmodule12/README-CDA.md) |
 
-The `connection/` and `embedded/` packages and `DataUtil` are still the upstream shells.
+`MqttClientConnector` is done (Lab 06). The CoAP classes in `connection/` and the `embedded/` package are still the upstream shells.
 
 ## Architecture
 
@@ -73,7 +73,7 @@ Some notes on the design:
 * pisense is only imported in emulator mode: the managers load the emulator classes using `import_module()` when `enableEmulator = True`, so pisense and GTK aren't needed for the simulators.
 * Scheduling: `SystemPerformanceManager` and `SensorAdapterManager` each have an APScheduler `BackgroundScheduler` that calls `handleTelemetry()` every `pollCycleSecs` seconds.
 * Simulated data: `SensorDataGenerator` builds a daily data set for each sensor between the configured `*SimFloor` and `*SimCeiling`, and each simulator steps through it one entry per poll.
-* Upstream transmission: `DeviceDataManager._handleUpstreamTransmission()` only logs for now – MQTT and CoAP come in Labs 06 to 09.
+* Upstream transmission: `DeviceDataManager._handleUpstreamTransmission()` only logs for now – sending upstream over MQTT or CoAP comes in a later lab module.
 
 ### Class diagrams
 
@@ -493,7 +493,7 @@ These `[ConstrainedDevice]` settings in `PiotConfig.props` are used up to Lab 04
 | `humiditySimFloor` / `Ceiling`, `pressureSimFloor` / `Ceiling`, `tempSimFloor` / `Ceiling` | 35 to 45, 990 to 1010, 15 to 25 | Ranges for the simulated data sets |
 | `runForever` | `False` | Keeps the CDA running until it's stopped |
 
-`enableSimulator`, `enableSenseHAT` and the MQTT and CoAP flags are there but don't do anything yet. Actuation is always on.
+`enableMqttClient = True` makes `DeviceDataManager` connect to the MQTT broker in `[Mqtt.GatewayService]` (Lab 06). `enableSimulator`, `enableSenseHAT` and the CoAP flags are there but don't do anything yet. Actuation is always on.
 
 ## Testing
 
@@ -516,34 +516,40 @@ for f in $(find tests/unit -name 'test_*.py' | sort); do
 done
 ```
 
-`test_DataUtil` and `test_DataIntegration` fail until `DataUtil` is done in Lab 05. All the other unit tests pass.
+`test_DataIntegration` fails unless the GDA's `DataIntegrationTest` has written its files to `/tmp/gda-data` first. All the other unit tests pass.
 
-Integration tests that pass up to Lab 04:
+Integration tests that pass up to Lab 06:
 
 | Mode | Modules |
 | --- | --- |
 | Simulators (`enableEmulator = False`) | `tests.integration.app.test_ConstrainedDeviceApp`, `tests.integration.app.test_DeviceDataManagerNoComms`, `tests.integration.system.test_SystemPerformanceManager`, `tests.integration.system.test_SensorAdapterManager`, `tests.integration.system.test_ActuatorAdapterManager` |
 | Emulator (`sense_emu_gui` running, `enableEmulator = True`) | All nine modules in `tests.integration.emulated`: `test_SenseHatEmulatorQuick`, `test_HumidityEmulatorTask`, `test_PressureEmulatorTask`, `test_TemperatureEmulatorTask`, `test_HumidifierEmulatorTask`, `test_HvacEmulatorTask`, `test_LedDisplayEmulatorTask`, `test_SensorEmulatorManager`, `test_ActuatorEmulatorManager` |
 
-The emulator tests scroll text on the LED matrix, so each one takes tens of seconds. The tests in `tests/integration/connection` and the other `DeviceDataManager*` tests are for later lab modules.
+| MQTT (a Mosquitto 2.x broker on `localhost:1883`, e.g. `mosquitto -v`) | `tests.integration.connection.test_MqttClientConnector` (`testConnectAndDisconnect` and `testConnectAndCDAManagementStatusPubSub`), `tests.integration.connection.test_MqttClientControlPacket`, `tests.integration.app.test_DeviceDataManagerWithMqttClientOnly` |
+
+The emulator tests scroll text on the LED matrix, so each one takes tens of seconds. The MQTT tests take about two and a half minutes, mostly waiting past the 60-second keep alive; `MqttClientControlPacketTest` makes the connector exchange all 14 MQTT 3.1.1 control packet types. With the broker running, the `DeviceDataManager` tests also connect to it. The other tests in `tests/integration/connection` and `DeviceDataManager*` tests are for later lab modules.
 
 ## Continuous integration
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on pushes to `default` and `labmodule*`, on pull requests to `default` and on manual dispatch. Both jobs use Ubuntu and Python 3.14, with `PYTHONPATH` set to the repository root and `tests/`.
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on pushes to `default` and `labmodule*`, on pull requests to `default` and on manual dispatch. All three jobs use Ubuntu and Python 3.14, with `PYTHONPATH` set to the repository root and `tests/`.
 
-* `unit-tests`: installs `requirements.txt` and runs each `tests/unit` module in its own process. Modules in `PENDING_TESTS` (`test_DataUtil` and `test_DataIntegration` for now) are skipped with a notice – remove an entry when its lab is done so the test starts blocking merges.
+* `unit-tests`: installs `requirements.txt` and runs each `tests/unit` module in its own process. Modules in `PENDING_TESTS` (`test_DataIntegration` for now, which needs the GDA's files) are skipped with a notice – remove an entry when its lab is done so the test starts blocking merges.
 * `emulator-tests`: runs the Lab 04 emulator tests without a display.
   1. Install: Xvfb and the GTK 3 / GObject packages, then `requirements.txt`, `pycairo`, `pygobject` and `setuptools<81`.
   2. Patch: the PIOT-CFG-04-001 fixes from [Setup](#3-patch-sense-emu-and-pisense-piot-cfg-04-001).
   3. Start: `Xvfb :99` and `sense_emu_gui` in the background, then wait until Sense-Emu's shared files show up in `/dev/shm`.
   4. Configure: `enableEmulator = True` in `PiotConfig.props`, on the runner only.
   5. Test: the nine `tests.integration.emulated` modules one at a time (300-second timeout each), then print the Sense-Emu and Xvfb logs.
+* `mqtt-tests`: runs the Lab 06 MQTT tests against Mosquitto.
+  1. Install and start: `mosquitto` from apt (with the packaged service stopped), then `mosquitto -v` in the background, logging to `mosquitto.log`.
+  2. Test: the three MQTT modules one at a time. A module fails the job if it fails, logs a `Traceback` or `Exception in thread` (paho-mqtt callback errors don't fail a test on their own), or if `testConnectAndDisconnect` or `testConnectAndCDAManagementStatusPubSub` is skipped.
+  3. Check: most of these tests have no assertions, so the job also greps the broker log for all 14 control packet types from `MqttClientControlPacketTest`, the management status round trip and the actuator command delivered to `DeviceDataManager`'s client.
 
 ## Repository layout
 
 ```text
 .
-├── .github/workflows/ci.yml   # CI: unit-tests and emulator-tests jobs
+├── .github/workflows/ci.yml   # CI: unit-tests, emulator-tests and mqtt-tests jobs
 ├── .vscode/                   # launch.json and settings.json (per-OS venvs, PYTHONPATH)
 ├── config/PiotConfig.props    # CDA configuration, read through ConfigUtil
 ├── programmingtheiot/
@@ -552,7 +558,7 @@ The emulator tests scroll text on the LED matrix, so each one takes tens of seco
 │   │   ├── system/            # SystemPerformanceManager, Sensor/ActuatorAdapterManager, CPU/memory tasks
 │   │   ├── sim/               # Base*SimTask, simulators, SensorDataGenerator
 │   │   ├── emulated/          # Sense-Emu sensor and actuator tasks (Lab 04)
-│   │   ├── connection/        # MQTT / CoAP clients and server (upstream shells, Labs 06-09)
+│   │   ├── connection/        # MqttClientConnector (Lab 06); CoAP client and server (upstream shells, Labs 08-09)
 │   │   └── embedded/          # I2C sensor tasks for real hardware (upstream shells)
 │   ├── common/                # ConfigUtil, ConfigConst, IDataMessageListener, ResourceNameEnum, ...
 │   └── data/                  # BaseIotData, SensorData, ActuatorData, SystemPerformanceData, DataUtil
@@ -567,7 +573,7 @@ The emulator tests scroll text on the LED matrix, so each one takes tens of seco
 
 ## Upstream attribution, references and license
 
-The project structure, interfaces, configuration logic, constants and test cases come from Andrew D. King's [cda-python-components](https://github.com/programming-the-iot/cda-python-components), written for *Programming the Internet of Things* and the Connected Devices course. That includes `BaseIotData`, `ConfigUtil`, `SensorDataGenerator`, the `I*` interfaces, the `connection/` and `embedded/` shells, the tests and the IDE configuration. My lab work is everything under `cda/app`, `cda/system`, `cda/emulated` and `cda/sim` (except `SensorDataGenerator`), plus `SensorData`, `ActuatorData`, `SystemPerformanceData`, the CI workflow and small changes to `PiotConfig.props` and two simulator tests. The code follows King's conventions: CapWords module names, camelCase functions and variables, and empty `I*` classes as interfaces to match the Java GDA.
+The project structure, interfaces, configuration logic, constants and test cases come from Andrew D. King's [cda-python-components](https://github.com/programming-the-iot/cda-python-components), written for *Programming the Internet of Things* and the Connected Devices course. That includes `BaseIotData`, `ConfigUtil`, `SensorDataGenerator`, the `I*` interfaces, the `connection/` and `embedded/` shells, the tests and the IDE configuration. My lab work is everything under `cda/app`, `cda/system`, `cda/emulated` and `cda/sim` (except `SensorDataGenerator`), plus `SensorData`, `ActuatorData`, `SystemPerformanceData`, `DataUtil`, `MqttClientConnector`, `test_MqttClientControlPacket`, the CI workflow and small changes to `PiotConfig.props`, two simulator tests and the skip annotations in `test_MqttClientConnector`. The code follows King's conventions: CapWords module names, camelCase functions and variables, and empty `I*` classes as interfaces to match the Java GDA.
 
 Course and book resources:
 
