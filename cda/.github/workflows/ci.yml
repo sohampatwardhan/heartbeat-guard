@@ -257,10 +257,9 @@ jobs:
         if: always()
         run: cat mosquitto.log || true
 
-  # Lab Module 08: the CoAP server test starts its own server. The client
-  # methods it calls are still stubs until Lab Module 09, so this job checks
-  # that the server starts, the resources register, and the process exits
-  # cleanly. It does not need a broker or the GDA.
+  # Lab Modules 08 and 09: the CoAP server test starts its own server.
+  # The enabled cases discover that server and GET a sensor resource.
+  # It does not need a broker or the GDA.
   coap-server-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 10

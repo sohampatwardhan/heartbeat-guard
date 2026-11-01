@@ -36,10 +36,10 @@ from programmingtheiot.data.SystemPerformanceData import SystemPerformanceData
 class DeviceDataManager(IDataMessageListener):
 	"""
 	Core coordinator of the CDA. Creates the system performance, sensor,
-	and actuator managers and the MQTT client (each with this instance as
-	its data message listener), connects the MQTT client and subscribes it
-	to actuator commands on start, and starts the CoAP server when
-	enableCoapServer is true. Caches the latest data, pushes new sensor and
+	and actuator managers, the MQTT client and the CoAP client (each with
+	this instance as its data message listener). Connects the MQTT client
+	and subscribes it to actuator commands on start, and starts the CoAP
+	server when enableCoapServer is true. Caches the latest data, pushes new sensor and
 	system performance readings to any registered CoAP resource handler, and
 	applies simple on-device analytics: when handleTempChangeOnDevice is
 	enabled, a temperature reading outside the configured HVAC trigger range
@@ -81,7 +81,10 @@ class DeviceDataManager(IDataMessageListener):
 			self.configUtil.getBoolean( \
 				section = ConfigConst.CONSTRAINED_DEVICE, key = ConfigConst.ENABLE_COAP_SERVER_KEY)
 
-		# the CoAP client is created in Lab Module 09
+		self.enableCoapClient = \
+			self.configUtil.getBoolean( \
+				section = ConfigConst.CONSTRAINED_DEVICE, key = ConfigConst.ENABLE_COAP_CLIENT_KEY)
+
 		self.coapClient         = None
 		self.coapServer         = None
 
@@ -116,6 +119,10 @@ class DeviceDataManager(IDataMessageListener):
 		if self.enableCoapServer:
 			self.coapServer = CoapServerAdapter(dataMsgListener = self)
 			logging.info("CoAP server enabled")
+
+		if self.enableCoapClient:
+			self.coapClient = CoapClientConnector(dataMsgListener = self)
+			logging.info("CoAP client enabled")
 
 		self.handleTempChangeOnDevice = \
 			self.configUtil.getBoolean( \
