@@ -191,6 +191,10 @@ public class ConfigConst
 	
 	public static final String DEVICE_LOCATION_ID_KEY        = "deviceLocationID";
 	
+	// CDA default in PiotConfig. The resource path uses "ConstrainedDevice",
+	// which is not this id. The CDA ignores an actuation whose locationID differs.
+	public static final String DEFAULT_CONSTRAINED_DEVICE_LOCATION_ID = "constraineddevice001";
+	
 	public static final String ENABLE_MQTT_CLIENT_KEY        = "enableMqttClient";
 	public static final String ENABLE_COAP_CLIENT_KEY        = "enableCoapClient";
 	public static final String ENABLE_COAP_SERVER_KEY        = "enableCoapServer";

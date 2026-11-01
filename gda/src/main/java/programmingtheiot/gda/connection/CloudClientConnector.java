@@ -292,6 +292,28 @@ public class CloudClientConnector implements ICloudClient, IConnectionListener
 	
 	// private methods
 	
+	/**
+	 * The id the CDA checks before it will apply an actuation. Read from
+	 * {@code [ConstrainedDevice] deviceLocationID}. If that section is
+	 * absent, use {@link ConfigConst#DEFAULT_CONSTRAINED_DEVICE_LOCATION_ID}.
+	 * 
+	 * @return The CDA location id, never the resource-path name.
+	 */
+	private static String readConstrainedDeviceLocationId()
+	{
+		String locationID =
+			ConfigUtil.getInstance().getProperty(
+				ConfigConst.CONSTRAINED_DEVICE,
+				ConfigConst.DEVICE_LOCATION_ID_KEY,
+				ConfigConst.DEFAULT_CONSTRAINED_DEVICE_LOCATION_ID);
+		
+		if (locationID == null || locationID.isBlank()) {
+			return ConfigConst.DEFAULT_CONSTRAINED_DEVICE_LOCATION_ID;
+		}
+		
+		return locationID;
+	}
+	
 	private String createTopicName(ResourceNameEnum resource)
 	{
 		return createTopicName(resource.getDeviceName(), resource.getResourceType());
@@ -393,7 +415,10 @@ public class CloudClientConnector implements ICloudClient, IConnectionListener
 				
 				ActuatorData actuatorData = DataUtil.getInstance().jsonToActuatorData(jsonData);
 				
-				actuatorData.setLocationID(ConfigConst.CONSTRAINED_DEVICE);
+				// "ConstrainedDevice" is the resource-path device name. The CDA
+				// compares locationID with its own deviceLocationID
+				// (constraineddevice001 unless [ConstrainedDevice] says otherwise).
+				actuatorData.setLocationID(readConstrainedDeviceLocationId());
 				actuatorData.setTypeID(this.typeID);
 				actuatorData.setName(this.itemName);
 				

@@ -66,6 +66,9 @@ enableConfirmedMsgs = True
 #
 # GDA specific configuration information
 #
+[ConstrainedDevice]
+deviceLocationID = constraineddevice001
+
 [GatewayDevice]
 deviceLocationID        = gatewaydevice001
 enableLogging           = True

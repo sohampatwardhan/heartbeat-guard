@@ -17,6 +17,7 @@ import org.eclipse.paho.client.mqttv3.MqttMessage;
 import org.junit.Test;
 
 import programmingtheiot.common.ConfigConst;
+import programmingtheiot.common.ConfigUtil;
 import programmingtheiot.common.IDataMessageListener;
 import programmingtheiot.common.ResourceNameEnum;
 import programmingtheiot.data.ActuatorData;
@@ -109,6 +110,14 @@ public class LedEnablementMessageListenerTest
 		ActuatorData forwardedData = DataUtil.getInstance().jsonToActuatorData(forwarded[0]);
 		assertEquals(ConfigConst.ON_COMMAND, forwardedData.getCommand());
 		assertEquals(ConfigConst.LED_ACTUATOR_NAME, forwardedData.getName());
+		
+		String expectedLocation =
+			ConfigUtil.getInstance().getProperty(
+				ConfigConst.CONSTRAINED_DEVICE,
+				ConfigConst.DEVICE_LOCATION_ID_KEY,
+				ConfigConst.DEFAULT_CONSTRAINED_DEVICE_LOCATION_ID);
+		assertEquals(expectedLocation, forwardedData.getLocationID());
+		assertEquals(ConfigConst.DEFAULT_CONSTRAINED_DEVICE_LOCATION_ID, forwardedData.getLocationID());
 		
 		forwarded[0] = null;
 		ActuatorData ignored = new ActuatorData();
