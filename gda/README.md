@@ -4,9 +4,9 @@
 [![Java 11+](https://img.shields.io/badge/Java-11%2B-blue)](pom.xml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Java gateway for a small IoT system: it sits between a constrained device and, in a later lab, a cloud MQTT broker. This repository is my Gateway Device Application (GDA) for **TELE 6530 Connected Devices** at Northeastern University, taught by Andrew D. King and based on his book *[Programming the Internet of Things](https://learning.oreilly.com/library/view/programming-the-internet/9781492081401)* (O'Reilly).
+Java gateway for a small IoT system. It sits between a constrained device and a cloud MQTT broker. This repository is my Gateway Device Application (GDA) for **TELE 6530 Connected Devices** at Northeastern University, taught by Andrew D. King and based on his book *[Programming the Internet of Things](https://learning.oreilly.com/library/view/programming-the-internet/9781492081401)* (O'Reilly).
 
-The GDA is the middle tier. A Python Constrained Device App (CDA) collects sensor and system-performance data. This app receives that data, can hand an actuation command back, and is the place a cloud connection will attach. The CDA lives in a separate repository and is not modified here.
+The GDA is the middle tier. A Python Constrained Device App (CDA) collects sensor and system-performance data. This app receives that data, can hand an actuation command back, and can publish the same readings to a cloud MQTT broker. The CDA lives in a separate repository and is not modified here. The cloud flag in the committed config is off, and no cloud credentials are stored here.
 
 **This branch is Lab Module 11.** It adds a cloud MQTT client on top of the Lab 10 edge logic. The client is in the tree. It is not pointed at a real cloud account, and `enableCloudClient` stays `False`.
 
@@ -38,7 +38,8 @@ flowchart LR
   - `PIOT/ConstrainedDevice/ActuatorCmd` returns the current command as JSON (GET) and can notify observers.
 - CoAP client, also Californium (Lab 09). Synchronous discovery, GET, PUT, POST, and DELETE, plus OBSERVE for sensor and system-performance resources. `DeviceDataManager` creates it when `enableCoapClient` is true.
 - JSON in and out through Gson (`DataUtil`).
-- One orchestration class, `DeviceDataManager`, owns the system-performance sampler, the MQTT client, the CoAP server, and the CoAP client. Each connection is created only when its `enable*` flag is true.
+- Cloud MQTT client (Lab 11). `CloudClientConnector` publishes time-and-value points and subscribes for an LED command, using the same Paho client pointed at `[Cloud.GatewayService]`. `enableCloudClient` is `False` in the committed config.
+- One orchestration class, `DeviceDataManager`, owns the sampler and the four connections. Each one is created only when its `enable*` flag is true.
 
 The humidity rule (Lab 10) watches `SensorData` whose type is the humidity sensor. If the value stays under the floor or over the ceiling for `humidityMaxTimePastThreshold` seconds, `DeviceDataManager` sends a humidifier ON or OFF command. The command goes out on MQTT and, when the CoAP server is running, through the actuator resource's observers.
 
