@@ -343,7 +343,13 @@ class DeviceDataManager(IDataMessageListener):
 	def stopManager(self):
 		"""
 		Stops the CoAP server (if enabled) and the system performance and
-		sensor managers, then disconnects the MQTT client (if enabled).
+		sensor managers, then unsubscribes the MQTT client from the actuator
+		command topic and disconnects it.
+
+		The subscription itself is created in MqttClientConnector.onConnect.
+		It is removed here because the client uses a persistent session
+		(clean_session is false). A disconnect alone would leave ActuatorCmd
+		subscribed on the broker under this client id.
 		"""
 		logging.info("Stopping DeviceDataManager...")
 
@@ -357,6 +363,7 @@ class DeviceDataManager(IDataMessageListener):
 			self.sensorAdapterMgr.stopManager()
 
 		if self.mqttClient:
+			self.mqttClient.unsubscribeFromTopic(ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE)
 			self.mqttClient.disconnectClient()
 
 		logging.info("Stopped DeviceDataManager.")
