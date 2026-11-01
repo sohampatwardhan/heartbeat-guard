@@ -21,6 +21,8 @@ import programmingtheiot.common.ConfigConst;
 import programmingtheiot.common.ConfigUtil;
 import programmingtheiot.common.IDataMessageListener;
 import programmingtheiot.common.ResourceNameEnum;
+import programmingtheiot.data.ActuatorData;
+import programmingtheiot.data.DataUtil;
 import programmingtheiot.gda.connection.*;
 
 /**
@@ -60,7 +62,9 @@ public class MqttClientConnectorTest
 	@Before
 	public void setUp() throws Exception
 	{
-		this.mqttClient = new MqttClientConnector();
+		// false keeps the synchronous client this test waits on.
+		// The no-arg constructor follows useAsyncClient in the config file.
+		this.mqttClient = new MqttClientConnector(false);
 
 		// use a client ID distinct from a running GDA's, or the broker
 		// will keep disconnecting one of the two clients
@@ -241,6 +245,47 @@ public class MqttClientConnectorTest
 		}
 		
 		assertTrue(this.mqttClient.disconnectClient());
+	}
+	
+	/**
+	 * Publishes an actuator response on the CDA response topic and relies on
+	 * the subscription made when the client connects. The listener logs the
+	 * value. Needs a broker on the configured MQTT port, without TLS.
+	 */
+	@Test
+	public void testActuatorCommandResponseSubscription()
+	{
+		int qos = 0;
+		
+		assertTrue(this.mqttClient.connectClient());
+		
+		try {
+			Thread.sleep(2000);
+		} catch (Exception e) {
+			// ignore
+		}
+		
+		ActuatorData ad = new ActuatorData();
+		ad.setValue((float) 12.3);
+		ad.setAsResponse();
+		
+		String adJson = DataUtil.getInstance().actuatorDataToJson(ad);
+		
+		assertTrue(this.mqttClient.publishMessage(ResourceNameEnum.CDA_ACTUATOR_RESPONSE_RESOURCE, adJson, qos));
+		
+		try {
+			Thread.sleep(2000);
+		} catch (Exception e) {
+			// ignore
+		}
+		
+		assertTrue(this.mqttClient.disconnectClient());
+		
+		try {
+			Thread.sleep(2000);
+		} catch (Exception e) {
+			// ignore
+		}
 	}
 	
 }
