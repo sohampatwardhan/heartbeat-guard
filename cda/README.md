@@ -50,10 +50,10 @@ The lab write-ups are in [sohampatwardhan/book-exercise-docs](https://github.com
 | 08 | CoAP server | In review | `CoapServerAdapter` (CoAPthon3) with actuator, telemetry and system performance resource handlers, started from `DeviceDataManager` when `enableCoapServer` is true | [README-CDA](https://github.com/sohampatwardhan/book-exercise-docs/blob/default/labmodule08/README-CDA.md) |
 | 09 | CoAP clients | In review | `CoapClientConnector` (CoAPthon3): GET, PUT, POST, DELETE, discovery and OBSERVE, created by `DeviceDataManager` when `enableCoapClient` is true | [README-CDA](https://github.com/sohampatwardhan/book-exercise-docs/blob/default/labmodule09/README-CDA.md) |
 | 10 | Edge integration | In review | MQTT TLS on `MqttClientConnector`, actuator-command subscription in `onConnect`, and upstream MQTT publish / CoAP PUT of sensor and system performance data | [README-CDA](https://github.com/sohampatwardhan/book-exercise-docs/blob/default/labmodule10/README-CDA.md) |
-| 11 | Cloud integration | Pending | GDA and CSF only | n/a |
+| 11 | Cloud integration | No CDA application code | Chapter 11 and the Lab 11 cards are the GDA cloud client and the CSF. The optional packaging card (PIOT-CFG-11-002) was not applied: it packages a Lambda module this repo does not contain, and its sample Maven file does not match this layout | n/a |
 | 12 | Semester project | Pending | | [README-CDA](https://github.com/sohampatwardhan/book-exercise-docs/blob/default/labmodule12/README-CDA.md) |
 
-`MqttClientConnector` is done (Lab 06). `CoapServerAdapter`, its resource handlers and `CoapClientConnector` are done (Labs 08 and 09). The `embedded/` package is still the upstream shell.
+`MqttClientConnector` is done (Lab 06) and carries the Lab 10 TLS and actuator-command changes. `CoapServerAdapter`, its resource handlers and `CoapClientConnector` are done (Labs 08 and 09). Lab 11 does not add a CDA class: the cloud client lives in the GDA. The `embedded/` package is still the upstream shell.
 
 ## Architecture
 
