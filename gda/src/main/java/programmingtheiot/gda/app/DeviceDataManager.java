@@ -30,6 +30,7 @@ import programmingtheiot.data.SystemStateData;
 
 import programmingtheiot.gda.connection.CloudClientConnector;
 import programmingtheiot.gda.connection.CoapClientConnector;
+import programmingtheiot.gda.connection.ICloudClient;
 import programmingtheiot.gda.connection.CoapServerGateway;
 import programmingtheiot.gda.connection.IPersistenceClient;
 import programmingtheiot.gda.connection.IPubSubClient;
@@ -70,7 +71,7 @@ public class DeviceDataManager implements IDataMessageListener
 	
 	private IActuatorDataListener actuatorDataListener = null;
 	private IPubSubClient mqttClient = null;
-	private IPubSubClient cloudClient = null;
+	private ICloudClient cloudClient = null;
 	private IPersistenceClient persistenceClient = null;
 	private IRequestResponseClient smtpClient = null;
 	private CoapServerGateway coapServer = null;
@@ -209,6 +210,12 @@ public class DeviceDataManager implements IDataMessageListener
 		if (data != null) {
 			_Logger.info("Handling actuator request: " + data.getName());
 			
+			if (data.hasError()) {
+				_Logger.warning("Error flag set for ActuatorData instance.");
+			}
+			
+			sendActuatorCommandtoCda(resourceName, data);
+			
 			return true;
 		} else {
 			return false;
@@ -226,13 +233,36 @@ public class DeviceDataManager implements IDataMessageListener
 	@Override
 	public boolean handleIncomingMessage(ResourceNameEnum resourceName, String msg)
 	{
-		if (msg != null && ! msg.trim().isEmpty()) {
-			_Logger.info("Handling incoming generic message: " + msg);
-			
-			return true;
+		if (resourceName != null && msg != null && ! msg.trim().isEmpty()) {
+			try {
+				if (resourceName == ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE) {
+					_Logger.info("Handling incoming ActuatorData message: " + msg);
+					
+					// parse before sending, so a payload that is not ActuatorData
+					// never becomes a command on the CDA
+					ActuatorData ad = DataUtil.getInstance().jsonToActuatorData(msg);
+					
+					if (ad == null) {
+						return false;
+					}
+					
+					sendActuatorCommandtoCda(resourceName, ad);
+					return true;
+				}
+				
+				_Logger.info("Handling incoming generic message: " + msg);
+				return true;
+			} catch (Exception e) {
+				_Logger.log(
+					Level.WARNING,
+					"Failed to process incoming message for resource: " + resourceName,
+					e);
+			}
 		} else {
-			return false;
+			_Logger.warning("Incoming message has no data. Ignoring for resource: " + resourceName);
 		}
+		
+		return false;
 	}
 
 	/**
@@ -265,7 +295,7 @@ public class DeviceDataManager implements IDataMessageListener
 			
 			this.handleIncomingDataAnalysis(resourceName, data);
 			
-			handleUpstreamTransmission(resourceName, jsonData, qos);
+			handleUpstreamTransmission(resourceName, data);
 			
 			return true;
 		} else {
@@ -296,7 +326,7 @@ public class DeviceDataManager implements IDataMessageListener
 			
 			_Logger.fine("SystemPerformanceData JSON: " + jsonData);
 			
-			handleUpstreamTransmission(resourceName, jsonData, 0);
+			handleUpstreamTransmission(resourceName, data);
 			
 			return true;
 		} else {
@@ -340,6 +370,14 @@ public class DeviceDataManager implements IDataMessageListener
 				_Logger.severe("Failed to connect MQTT client to broker.");
 			}
 		}
+		
+		if (this.enableCloudClient && this.cloudClient != null) {
+			if (this.cloudClient.connectClient()) {
+				_Logger.info("Cloud client connecting.");
+			} else {
+				_Logger.severe("Failed to connect cloud client.");
+			}
+		}
 
 		if (this.sysPerfMgr != null) {
 			this.sysPerfMgr.startManager();
@@ -353,7 +391,6 @@ public class DeviceDataManager implements IDataMessageListener
 			}
 		}
 
-		// TODO: connect the cloud client (Lab Module 11)
 	}
 	
 	/**
@@ -392,7 +429,13 @@ public class DeviceDataManager implements IDataMessageListener
 			}
 		}
 
-		// TODO: disconnect the cloud client (Lab Module 11)
+		if (this.enableCloudClient && this.cloudClient != null) {
+			if (this.cloudClient.disconnectClient()) {
+				_Logger.info("Cloud client disconnected.");
+			} else {
+				_Logger.info("Cloud client was not disconnected. It may never have connected.");
+			}
+		}
 	}
 
 	
@@ -436,7 +479,8 @@ public class DeviceDataManager implements IDataMessageListener
 		}
 		
 		if (this.enableCloudClient) {
-			// TODO: implement this in Lab Module 10
+			this.cloudClient = new CloudClientConnector();
+			this.cloudClient.setDataMessageListener(this);
 		}
 		
 		if (this.enablePersistenceClient) {
@@ -657,16 +701,38 @@ public class DeviceDataManager implements IDataMessageListener
 	}
 	
 	/**
-	 * Sends JSON to the cloud service. Empty for now – added in Part 04.
+	 * Sends a sensor reading to the cloud client when one is configured.
 	 * 
-	 * @param resourceName The resource the data is for.
-	 * @param jsonData The JSON to send.
-	 * @param qos The MQTT QoS level (not used yet).
-	 * @return boolean False until the cloud connection is implemented.
+	 * @param resource The resource the reading belongs to.
+	 * @param data The reading.
+	 * @return True when the cloud client accepted the publish.
 	 */
-	private boolean handleUpstreamTransmission(ResourceNameEnum resourceName, String jsonData, int qos)
+	private boolean handleUpstreamTransmission(ResourceNameEnum resource, SensorData data)
 	{
-		_Logger.fine("Upstream transmission not implemented yet: " + resourceName);
+		_Logger.fine("Sending sensor data to cloud service: " + resource);
+		
+		if (this.cloudClient != null) {
+			return this.cloudClient.sendEdgeDataToCloud(resource, data);
+		}
+		
+		return false;
+	}
+	
+	/**
+	 * Sends a system-performance reading to the cloud client when one
+	 * is configured. The connector splits it into CPU and memory points.
+	 * 
+	 * @param resource The resource the reading belongs to.
+	 * @param data The reading.
+	 * @return True when the cloud client accepted both publishes.
+	 */
+	private boolean handleUpstreamTransmission(ResourceNameEnum resource, SystemPerformanceData data)
+	{
+		_Logger.fine("Sending system performance data to cloud service: " + resource);
+		
+		if (this.cloudClient != null) {
+			return this.cloudClient.sendEdgeDataToCloud(resource, data);
+		}
 		
 		return false;
 	}

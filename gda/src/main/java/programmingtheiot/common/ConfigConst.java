@@ -256,6 +256,7 @@ public class ConfigConst
 	public static final String API_TOKEN_KEY          = "apiToken";
 	
 	public static final String CLOUD_SERVICE_NAME_KEY = "cloudServiceName";
+	public static final String CLIENT_ID_KEY          = "clientID";
 
 	public static final String CONFIG_FILE_KEY      = "configFile";
 	public static final String CERT_FILE_KEY        = "certFile";
