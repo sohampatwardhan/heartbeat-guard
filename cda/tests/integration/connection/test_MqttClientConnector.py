@@ -8,6 +8,7 @@
 # 
 
 import logging
+import threading
 import unittest
 
 from time import sleep
@@ -21,6 +22,30 @@ from programmingtheiot.common.DefaultDataMessageListener import DefaultDataMessa
 from programmingtheiot.data.ActuatorData import ActuatorData
 from programmingtheiot.data.SensorData import SensorData
 from programmingtheiot.data.DataUtil import DataUtil
+
+class RecordingDataMessageListener(DefaultDataMessageListener):
+	"""
+	Records the actuator command callback, so a test can assert that a
+	published command was received by the connector's subscriber.
+
+	"""
+
+	def __init__(self):
+		super().__init__()
+
+		self.actuatorCmdEvent = threading.Event()
+
+	def handleActuatorCommandMessage(self, data: ActuatorData):
+		"""
+		Records that an actuator command arrived, then logs it the same
+		way DefaultDataMessageListener does.
+
+		@param data The ActuatorData command.
+		@return bool True, from the default listener.
+		"""
+		self.actuatorCmdEvent.set()
+
+		return super().handleActuatorCommandMessage(data)
 
 class MqttClientConnectorTest(unittest.TestCase):
 	"""
@@ -76,26 +101,33 @@ class MqttClientConnectorTest(unittest.TestCase):
 		
 		self.mcc.disconnectClient()
 
-	@unittest.skip("Ignore for now.")
 	def testNewActuatorCmdPubSub(self):
+		"""
+		Publishes an actuator command and checks that the connector's own
+		subscription delivers it to the listener. Needs a broker on
+		localhost:1883 with TLS left off.
+		"""
 		qos = 1
-	
-		# NOTE: delay can be anything you'd like - the sleep() calls are simply to slow things down a bit for observation
+
+		# long enough for the broker to deliver the command; the keep-alive
+		# value is what the exercise card uses as this timeout
 		delay = self.cfg.getInteger(ConfigConst.MQTT_GATEWAY_SERVICE, ConfigConst.KEEP_ALIVE_KEY, ConfigConst.DEFAULT_KEEP_ALIVE)
-		
+
 		actuatorData = ActuatorData()
 		payload = DataUtil().actuatorDataToJson(actuatorData)
-		
-		self.mcc.setDataMessageListener(DefaultDataMessageListener())
-		self.mcc.connectClient()
-		
+
+		listener = RecordingDataMessageListener()
+
+		self.mcc.setDataMessageListener(listener)
+		self.assertTrue(self.mcc.connectClient())
+
 		sleep(5)
-		
-		self.mcc.publishMessage(resource = ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE, msg = payload, qos = qos)
-		
-		sleep(delay)
-		
-		self.mcc.disconnectClient()
+
+		self.assertTrue(self.mcc.publishMessage(resource = ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE, msg = payload, qos = qos))
+
+		self.assertTrue(listener.actuatorCmdEvent.wait(timeout = delay), "Actuator command not received.")
+
+		self.assertTrue(self.mcc.disconnectClient())
 		
 	@unittest.skip("Ignore for now.")
 	def testActuatorCmdPubSub(self):

@@ -47,11 +47,14 @@ class DeviceDataManager(IDataMessageListener):
 
 	"""
 
-	def __init__(self):
+	def __init__(self, disableAllComms: bool = False):
 		"""
 		Constructor. Reads the enablement flags and HVAC trigger thresholds
 		from the ConstrainedDevice configuration section and creates the
 		enabled managers.
+
+		@param disableAllComms When True, MQTT and CoAP are forced off so a
+		test can exercise actuation without a broker or a CoAP server.
 		"""
 		self.configUtil = ConfigUtil()
 
@@ -71,19 +74,24 @@ class DeviceDataManager(IDataMessageListener):
 		self.sensorAdapterMgr   = None
 		self.actuatorAdapterMgr = None
 
-		self.enableMqttClient   = \
-			self.configUtil.getBoolean( \
-				section = ConfigConst.CONSTRAINED_DEVICE, key = ConfigConst.ENABLE_MQTT_CLIENT_KEY)
-
 		self.mqttClient         = None
 
-		self.enableCoapServer = \
-			self.configUtil.getBoolean( \
-				section = ConfigConst.CONSTRAINED_DEVICE, key = ConfigConst.ENABLE_COAP_SERVER_KEY)
+		if disableAllComms:
+			self.enableMqttClient = False
+			self.enableCoapServer = False
+			self.enableCoapClient = False
+		else:
+			self.enableMqttClient = \
+				self.configUtil.getBoolean( \
+					section = ConfigConst.CONSTRAINED_DEVICE, key = ConfigConst.ENABLE_MQTT_CLIENT_KEY)
 
-		self.enableCoapClient = \
-			self.configUtil.getBoolean( \
-				section = ConfigConst.CONSTRAINED_DEVICE, key = ConfigConst.ENABLE_COAP_CLIENT_KEY)
+			self.enableCoapServer = \
+				self.configUtil.getBoolean( \
+					section = ConfigConst.CONSTRAINED_DEVICE, key = ConfigConst.ENABLE_COAP_SERVER_KEY)
+
+			self.enableCoapClient = \
+				self.configUtil.getBoolean( \
+					section = ConfigConst.CONSTRAINED_DEVICE, key = ConfigConst.ENABLE_COAP_CLIENT_KEY)
 
 		self.coapClient         = None
 		self.coapServer         = None
@@ -230,8 +238,9 @@ class DeviceDataManager(IDataMessageListener):
 	def handleSensorMessage(self, data: SensorData = None) -> bool:
 		"""
 		This callback method will be invoked by the sensor manager that just processed
-		a new sensor reading. Caches the reading, runs local analytics on it, and
-		pushes it to the CoAP telemetry handler registered under the same name.
+		a new sensor reading. Caches the reading, runs local analytics on it,
+		pushes it to the CoAP telemetry handler registered under the same
+		name, and sends the JSON upstream.
 
 		@param data The incoming SensorData message.
 		@return bool True if processed; False if invalid.
@@ -248,6 +257,11 @@ class DeviceDataManager(IDataMessageListener):
 			if listener:
 				listener.onSensorDataUpdate(data)
 
+			jsonData = DataUtil().sensorDataToJson(data = data)
+
+			self._handleUpstreamTransmission( \
+				resourceName = ResourceNameEnum.CDA_SENSOR_MSG_RESOURCE, msg = jsonData)
+
 			return True
 		else:
 			logging.warning("Incoming sensor data is invalid (null). Ignoring.")
@@ -256,8 +270,9 @@ class DeviceDataManager(IDataMessageListener):
 	def handleSystemPerformanceMessage(self, data: SystemPerformanceData = None) -> bool:
 		"""
 		This callback method will be invoked by the system performance manager that just
-		collected new CPU / memory utilization values. Caches the data and pushes
-		it to the CoAP system performance handler when one is registered.
+		collected new CPU / memory utilization values. Caches the data, pushes
+		it to the CoAP system performance handler when one is registered, and
+		sends the JSON upstream.
 
 		@param data The incoming SystemPerformanceData message.
 		@return bool True if processed; False if invalid.
@@ -269,6 +284,11 @@ class DeviceDataManager(IDataMessageListener):
 
 			if self.sysPerfDataListener:
 				self.sysPerfDataListener.onSystemPerformanceDataUpdate(data)
+
+			jsonData = DataUtil().systemPerformanceDataToJson(data = data)
+
+			self._handleUpstreamTransmission( \
+				resourceName = ResourceNameEnum.CDA_SYSTEM_PERF_MSG_RESOURCE, msg = jsonData)
 
 			return True
 		else:
@@ -297,8 +317,9 @@ class DeviceDataManager(IDataMessageListener):
 	def startManager(self):
 		"""
 		Starts the system performance and sensor managers, connects the MQTT
-		client (if enabled) and subscribes it to the actuator command topic,
-		then starts the CoAP server when it is enabled.
+		client (if enabled), then starts the CoAP server when it is enabled.
+		The actuator-command subscription is sent from the client's onConnect
+		callback, not from here.
 		"""
 		logging.info("Starting DeviceDataManager...")
 
@@ -309,12 +330,9 @@ class DeviceDataManager(IDataMessageListener):
 			self.sensorAdapterMgr.startManager()
 
 		if self.mqttClient:
-			# connectClient() returns before the broker's CONNACK; paho-mqtt
-			# sends the SUBSCRIBE after the CONNECT, so it's still accepted
-			if self.mqttClient.connectClient():
-				self.mqttClient.subscribeToTopic( \
-					ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE, callback = None, qos = ConfigConst.DEFAULT_QOS)
-			else:
+			# the actuator-command subscription is issued from onConnect(),
+			# after the broker accepts the connection, and again on reconnect
+			if not self.mqttClient.connectClient():
 				logging.warning("Failed to connect MQTT client to broker.")
 
 		if self.coapServer:
@@ -324,9 +342,8 @@ class DeviceDataManager(IDataMessageListener):
 
 	def stopManager(self):
 		"""
-		Stops the CoAP server (if enabled), the system performance and sensor
-		managers, then unsubscribes the MQTT client (if enabled) from the
-		actuator command topic and disconnects it.
+		Stops the CoAP server (if enabled) and the system performance and
+		sensor managers, then disconnects the MQTT client (if enabled).
 		"""
 		logging.info("Stopping DeviceDataManager...")
 
@@ -340,7 +357,6 @@ class DeviceDataManager(IDataMessageListener):
 			self.sensorAdapterMgr.stopManager()
 
 		if self.mqttClient:
-			self.mqttClient.unsubscribeFromTopic(ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE)
 			self.mqttClient.disconnectClient()
 
 		logging.info("Stopped DeviceDataManager.")
@@ -388,12 +404,28 @@ class DeviceDataManager(IDataMessageListener):
 
 	def _handleUpstreamTransmission(self, resourceName: ResourceNameEnum, msg: str):
 		"""
-		Called from handleActuatorCommandResponse() to determine if the message
-		should be sent upstream. handleSensorMessage() and
-		handleSystemPerformanceMessage() will call it too once MQTT / CoAP
-		transmission is added in Part III; for now this logs only.
+		Sends a JSON message to the GDA.
 
-		@param resourceName The resource to publish to.
+		MQTT publishes it on the resource's topic. CoAP PUTs it to the same
+		resource. PUT is used rather than POST because the GDA answers POST
+		with 4.05. Publish does not wait for the broker, so this is safe to
+		call from the paho network thread (an actuation response). The CoAP
+		PUT waits for the GDA, so leave enableCoapClient false unless that
+		server is running.
+
+		@param resourceName The resource to publish or PUT to.
 		@param msg The JSON message to transmit.
 		"""
-		logging.debug("Upstream transmission requested for resource %s: %s", str(resourceName), str(msg))
+		logging.info("Upstream transmission invoked. Checking comm's integration.")
+
+		if self.mqttClient:
+			if self.mqttClient.publishMessage(resource = resourceName, msg = msg):
+				logging.debug("Published incoming data to resource (MQTT): %s", str(resourceName))
+			else:
+				logging.warning("Failed to publish incoming data to resource (MQTT): %s", str(resourceName))
+
+		if self.coapClient:
+			if self.coapClient.sendPutRequest(resource = resourceName, payload = msg):
+				logging.debug("Put incoming message data to resource (CoAP): %s", str(resourceName))
+			else:
+				logging.warning("Failed to put incoming message data to resource (CoAP): %s", str(resourceName))
