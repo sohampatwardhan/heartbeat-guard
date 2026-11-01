@@ -14,6 +14,9 @@ package programmingtheiot.gda.connection;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.util.Properties;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -52,7 +55,11 @@ import programmingtheiot.data.SystemPerformanceData;
  * <p>
  * The constructor chooses the synchronous {@link MqttClient} or the
  * asynchronous {@link MqttAsyncClient}. Incoming CDA messages are handled
- * by a listener per topic. TLS is used when the configuration section sets
+ * by a listener per topic. Those listeners hand the payload to a single
+ * background thread before calling {@link IDataMessageListener}. The
+ * synchronous client's {@code publish} waits until Paho's callback thread
+ * records the delivery, so publishing from that thread deadlocks the
+ * client. TLS is used when the configuration section sets
  * {@code enableCrypt}; the certificate file is loaded and is not stored
  * in this repository.
  *
@@ -84,6 +91,19 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 	private IDataMessageListener dataMsgListener = null;
 	private IConnectionListener  connListener = null;
 	private boolean isCloudClientIDConfigured = false;
+	
+	// One thread, in order, so a listener can publish without blocking Paho.
+	private final ExecutorService callbackExecutor =
+		Executors.newSingleThreadExecutor(new ThreadFactory()
+		{
+			@Override
+			public Thread newThread(Runnable runnable)
+			{
+				Thread thread = new Thread(runnable, "MqttCallbackExecutor");
+				thread.setDaemon(true);
+				return thread;
+			}
+		});
 
 	private String  clientID = null;
 	private String  brokerAddr = null;
@@ -906,19 +926,30 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 		@Override
 		public void messageArrived(String topic, MqttMessage message) throws Exception
 		{
-			try {
-				ActuatorData actuatorData =
-					DataUtil.getInstance().jsonToActuatorData(
-						new String(message.getPayload(), StandardCharsets.UTF_8));
-				
-				_Logger.info("Received ActuatorData response: " + actuatorData.getValue());
-				
-				if (this.dataMsgListener != null) {
-					this.dataMsgListener.handleActuatorCommandResponse(this.resource, actuatorData);
+			final byte[] payload = copyPayload(message);
+			
+			// Leave Paho's callback thread before any listener work. That work
+			// may publish, and a synchronous publish waits on this same thread.
+			dispatchFromCallback(new Runnable()
+			{
+				@Override
+				public void run()
+				{
+					try {
+						ActuatorData actuatorData =
+							DataUtil.getInstance().jsonToActuatorData(
+								new String(payload, StandardCharsets.UTF_8));
+						
+						_Logger.info("Received ActuatorData response: " + actuatorData.getValue());
+						
+						if (dataMsgListener != null) {
+							dataMsgListener.handleActuatorCommandResponse(resource, actuatorData);
+						}
+					} catch (Exception e) {
+						_Logger.warning("Failed to convert message payload to ActuatorData.");
+					}
 				}
-			} catch (Exception e) {
-				_Logger.warning("Failed to convert message payload to ActuatorData.");
-			}
+			});
 		}
 	}
 	
@@ -949,19 +980,28 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 		@Override
 		public void messageArrived(String topic, MqttMessage message) throws Exception
 		{
-			try {
-				SensorData sensorData =
-					DataUtil.getInstance().jsonToSensorData(
-						new String(message.getPayload(), StandardCharsets.UTF_8));
-				
-				_Logger.info("Received SensorData: " + sensorData.getName() + " = " + sensorData.getValue());
-				
-				if (this.dataMsgListener != null) {
-					this.dataMsgListener.handleSensorMessage(this.resource, sensorData);
+			final byte[] payload = copyPayload(message);
+			
+			dispatchFromCallback(new Runnable()
+			{
+				@Override
+				public void run()
+				{
+					try {
+						SensorData sensorData =
+							DataUtil.getInstance().jsonToSensorData(
+								new String(payload, StandardCharsets.UTF_8));
+						
+						_Logger.info("Received SensorData: " + sensorData.getName() + " = " + sensorData.getValue());
+						
+						if (dataMsgListener != null) {
+							dataMsgListener.handleSensorMessage(resource, sensorData);
+						}
+					} catch (Exception e) {
+						_Logger.warning("Failed to convert message payload to SensorData.");
+					}
 				}
-			} catch (Exception e) {
-				_Logger.warning("Failed to convert message payload to SensorData.");
-			}
+			});
 		}
 	}
 	
@@ -992,22 +1032,70 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 		@Override
 		public void messageArrived(String topic, MqttMessage message) throws Exception
 		{
-			try {
-				SystemPerformanceData data =
-					DataUtil.getInstance().jsonToSystemPerformanceData(
-						new String(message.getPayload(), StandardCharsets.UTF_8));
-				
-				_Logger.info(
-					"Received SystemPerformanceData: cpu=" + data.getCpuUtilization() +
-					", mem=" + data.getMemoryUtilization());
-				
-				if (this.dataMsgListener != null) {
-					this.dataMsgListener.handleSystemPerformanceMessage(this.resource, data);
+			final byte[] payload = copyPayload(message);
+			
+			dispatchFromCallback(new Runnable()
+			{
+				@Override
+				public void run()
+				{
+					try {
+						SystemPerformanceData data =
+							DataUtil.getInstance().jsonToSystemPerformanceData(
+								new String(payload, StandardCharsets.UTF_8));
+						
+						_Logger.info(
+							"Received SystemPerformanceData: cpu=" + data.getCpuUtilization() +
+							", mem=" + data.getMemoryUtilization());
+						
+						if (dataMsgListener != null) {
+							dataMsgListener.handleSystemPerformanceMessage(resource, data);
+						}
+					} catch (Exception e) {
+						_Logger.warning("Failed to convert message payload to SystemPerformanceData.");
+					}
 				}
-			} catch (Exception e) {
-				_Logger.warning("Failed to convert message payload to SystemPerformanceData.");
-			}
+			});
 		}
+	}
+	
+	/**
+	 * Copies the payload before returning from Paho's callback. The library
+	 * may reuse the array after {@code messageArrived} returns.
+	 * 
+	 * @param message The message Paho just delivered.
+	 * @return A private copy of the payload, or an empty array.
+	 */
+	private static byte[] copyPayload(MqttMessage message)
+	{
+		if (message == null || message.getPayload() == null) {
+			return new byte[0];
+		}
+		
+		return message.getPayload().clone();
+	}
+	
+	/**
+	 * Runs {@code task} on {@link #callbackExecutor}, not on Paho's callback
+	 * thread. Used for every per-topic listener, including the async client,
+	 * so a listener that publishes cannot stall delivery of the PUBACK.
+	 * 
+	 * @param task The parse-and-forward work for one incoming message.
+	 */
+	private void dispatchFromCallback(Runnable task)
+	{
+		this.callbackExecutor.execute(new Runnable()
+		{
+			@Override
+			public void run()
+			{
+				try {
+					task.run();
+				} catch (Exception e) {
+					_Logger.log(Level.WARNING, "MQTT callback task failed.", e);
+				}
+			}
+		});
 	}
 	
 }
