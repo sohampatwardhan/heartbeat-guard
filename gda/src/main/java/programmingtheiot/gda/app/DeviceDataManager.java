@@ -581,8 +581,12 @@ public class DeviceDataManager implements IDataMessageListener
 			}
 		} else if (this.lastKnownHumidifierCommand == ConfigConst.ON_COMMAND) {
 			if (this.latestHumidifierActuatorData != null) {
-				// the stored command's value is the nominal setpoint
-				if (this.latestHumidifierActuatorData.getValue() >= this.nominalHumiditySetting) {
+				// The command's own value was set to the nominal setpoint, so
+				// comparing it with nominalHumiditySetting is always true.
+				// PIOT-GDA-10-003 says to turn the humidifier off once the
+				// humidity reading itself returns to nominal. A reading that
+				// is only back above the floor is not there yet.
+				if (data.getValue() >= this.nominalHumiditySetting) {
 					this.latestHumidifierActuatorData.setCommand(ConfigConst.OFF_COMMAND);
 					
 					_Logger.info(

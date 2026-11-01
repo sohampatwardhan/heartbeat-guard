@@ -227,7 +227,7 @@ sequenceDiagram
   BR->>CDA: deliver
 ```
 
-The same command is also passed to `IActuatorDataListener` when the CoAP server registered one. A reading back inside the band, after an ON command, sends OFF. The check is the exercise's basic timer, not a controller. The committed threshold is 300 seconds, floor 30, ceiling 50, nominal 40. `handleHumidityChangeOnDevice` is `True`.
+The same command is also passed to `IActuatorDataListener` when the CoAP server registered one. OFF is sent when a later reading reaches the nominal setpoint (40). A reading that is only back above the floor, but still below nominal, leaves the humidifier on. The stored command's value is the setpoint, so it is not what this comparison uses. The check is the exercise's basic timer, not a controller. The committed threshold is 300 seconds, floor 30, ceiling 50, nominal 40. `handleHumidityChangeOnDevice` is `True`.
 
 `PIOT-GDA-10-004` (DTLS on the CoAP server) was not implemented. The card says it is optional and incomplete.
 
