@@ -58,6 +58,7 @@ The committed MQTT connection is plain TCP on port 1883. Set `enableCrypt` to us
 * A CoAP server (CoAPthon3) with observable telemetry and system-performance resources, plus a PUT resource for actuation.
 * A CoAP client for GET, PUT, POST, DELETE, discovery, and OBSERVE against the gateway.
 * CI on Ubuntu: unit tests, headless emulator tests, MQTT tests against Mosquitto, and a CoAP server test that needs no peer.
+* No cloud client in this repository. Lab 11 is the gateway and a separate cloud function.
 
 ## Contents
 
@@ -86,10 +87,10 @@ The lab write-ups are in [sohampatwardhan/book-exercise-docs](https://github.com
 | 08 | CoAP server | In review | `CoapServerAdapter` (CoAPthon3) with actuator, telemetry and system performance resource handlers, started from `DeviceDataManager` when `enableCoapServer` is true | [README-CDA](https://github.com/sohampatwardhan/book-exercise-docs/blob/default/labmodule08/README-CDA.md) |
 | 09 | CoAP clients | In review | `CoapClientConnector` (CoAPthon3): GET, PUT, POST, DELETE, discovery, and OBSERVE, created when `enableCoapClient` is true | [README-CDA](https://github.com/sohampatwardhan/book-exercise-docs/blob/default/labmodule09/README-CDA.md) |
 | 10 | Edge integration | In review | MQTT TLS, actuator commands from `onConnect`, and upstream MQTT publish / CoAP PUT of sensor and system-performance data | [README-CDA](https://github.com/sohampatwardhan/book-exercise-docs/blob/default/labmodule10/README-CDA.md) |
-| 11 | Cloud integration | Pending | GDA and CSF only | n/a |
+| 11 | Cloud integration | No CDA application code | The cloud client and the Lambda are the GDA and the CSF. The optional packaging card was not applied | n/a |
 | 12 | Semester project | Pending | | [README-CDA](https://github.com/sohampatwardhan/book-exercise-docs/blob/default/labmodule12/README-CDA.md) |
 
-`MqttClientConnector` (Lab 06) now also does TLS and actuator commands (Lab 10). `CoapServerAdapter`, its handlers, and `CoapClientConnector` are done (Labs 08 and 09). Readings are sent upstream from `DeviceDataManager`. The `embedded/` package is still the upstream shell.
+`MqttClientConnector` (Lab 06) now also does TLS and actuator commands (Lab 10). `CoapServerAdapter`, its handlers, and `CoapClientConnector` are done (Labs 08 and 09). Readings are sent upstream from `DeviceDataManager`. Lab 11 adds no class: the cloud client lives in the GDA. The `embedded/` package is still the upstream shell.
 
 ## Architecture
 
@@ -640,6 +641,10 @@ sequenceDiagram
 ```
 
 `stopObserver` cancels the observation and stops the CoAPthon client, so a later request needs a new connector. Discovery is a GET of `.well-known/core`.
+
+### Cloud (Lab 11)
+
+Chapter 11 puts the cloud client in the gateway. There is no `CloudClientConnector` here, and no Ubidots or AWS token in the config. The optional card that would zip a Lambda from `src/main/python` was not applied: this tree has no `csf` package and no Maven layout, and the sample `pom.xml` on that card is not valid XML. The dashed cloud arrow in the diagram at the top is the gateway's job.
 
 ## Getting started
 
