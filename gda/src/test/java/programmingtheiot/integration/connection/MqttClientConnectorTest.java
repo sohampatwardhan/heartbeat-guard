@@ -11,6 +11,8 @@ package programmingtheiot.integration.connection;
 
 import static org.junit.Assert.*;
 
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
 
 import org.junit.After;
@@ -23,6 +25,8 @@ import programmingtheiot.common.IDataMessageListener;
 import programmingtheiot.common.ResourceNameEnum;
 import programmingtheiot.data.ActuatorData;
 import programmingtheiot.data.DataUtil;
+import programmingtheiot.data.SensorData;
+import programmingtheiot.data.SystemPerformanceData;
 import programmingtheiot.gda.connection.*;
 
 /**
@@ -286,6 +290,95 @@ public class MqttClientConnectorTest
 		} catch (Exception e) {
 			// ignore
 		}
+	}
+	
+	/**
+	 * A sensor message that causes the listener to publish must finish.
+	 * With the synchronous client, doing that publish on Paho's callback
+	 * thread never returns. Needs a broker on the configured MQTT port.
+	 */
+	@Test
+	public void testIncomingMessageCanPublishWithoutDeadlock() throws Exception
+	{
+		final CountDownLatch published = new CountDownLatch(1);
+		
+		this.mqttClient.setDataMessageListener(new IDataMessageListener()
+		{
+			@Override
+			public boolean handleActuatorCommandResponse(ResourceNameEnum resourceName, ActuatorData data)
+			{
+				return true;
+			}
+			
+			@Override
+			public boolean handleActuatorCommandRequest(ResourceNameEnum resourceName, ActuatorData data)
+			{
+				return true;
+			}
+			
+			@Override
+			public boolean handleIncomingMessage(ResourceNameEnum resourceName, String msg)
+			{
+				return true;
+			}
+			
+			@Override
+			public boolean handleSensorMessage(ResourceNameEnum resourceName, SensorData data)
+			{
+				ActuatorData command = new ActuatorData();
+				command.setName(ConfigConst.HUMIDIFIER_ACTUATOR_NAME);
+				command.setCommand(ConfigConst.ON_COMMAND);
+				
+				String json = DataUtil.getInstance().actuatorDataToJson(command);
+				
+				// QoS 1 waits for PUBACK. On the callback thread that wait never ends.
+				boolean sent =
+					mqttClient.publishMessage(
+						ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE, json, 1);
+				
+				if (sent) {
+					published.countDown();
+				}
+				
+				return sent;
+			}
+			
+			@Override
+			public boolean handleSystemPerformanceMessage(
+				ResourceNameEnum resourceName, SystemPerformanceData data)
+			{
+				return true;
+			}
+			
+			@Override
+			public void setActuatorDataListener(
+				String name, programmingtheiot.common.IActuatorDataListener listener)
+			{
+			}
+		});
+		
+		assertTrue(this.mqttClient.connectClient());
+		
+		MqttClientConnector publisher = new MqttClientConnector(false);
+		publisher.setClientID("GDAMqttDeadlockPub001");
+		assertTrue(publisher.connectClient());
+		
+		SensorData reading = new SensorData();
+		reading.setName("Humidity");
+		reading.setValue(20.0f);
+		
+		assertTrue(
+			publisher.publishMessage(
+				ResourceNameEnum.CDA_SENSOR_MSG_RESOURCE,
+				DataUtil.getInstance().sensorDataToJson(reading),
+				0));
+		
+		assertTrue(
+			"Publish started from an incoming message did not finish.",
+			published.await(10, TimeUnit.SECONDS));
+		
+		assertTrue(publisher.disconnectClient());
+		assertTrue(this.mqttClient.disconnectClient());
 	}
 	
 }
