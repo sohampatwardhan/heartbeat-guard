@@ -1,96 +1,204 @@
-# Programming the IoT - GDA Java Components
-This is the source repository for the Java components related to my Programming the Internet of Things book and Connected Devices IoT course. These are shell wrappers ONLY and are not a solution set (which is a separate repository, not yet released). For convenience to the reader, some basic functionality has already been implemented (such as configuration logic, consts, interfaces, a simple certificate file load utility, and test cases).
+# Gateway Device App
 
-The code in this repository is largely comprised of shell classes that are designed to be implemented by the reader and are NOT solutions. These shell classes and their relationships respresent a notional design that aligns with the requirements listed in [Programming the IoT Requirements](https://github.com/orgs/programming-the-iot/projects/1). These requirements encapsulate the programming exercises presented in my book [Programming the Internet of Things: An Introduction to Building Integrated, Device to Cloud IoT Solutions](https://learning.oreilly.com/library/view/programming-the-internet/9781492081401).
+[![CI](https://github.com/sohampatwardhan/gda-java-components/actions/workflows/ci.yml/badge.svg)](https://github.com/sohampatwardhan/gda-java-components/actions/workflows/ci.yml)
+[![Java 11+](https://img.shields.io/badge/Java-11%2B-blue)](pom.xml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-## Links, Exercises, Updates, Errata, and Clarifications
+Java gateway for a small IoT system: it sits between a constrained device and, in a later lab, a cloud MQTT broker. This repository is my Gateway Device Application (GDA) for **TELE 6530 Connected Devices** at Northeastern University, taught by Andrew D. King and based on his book *[Programming the Internet of Things](https://learning.oreilly.com/library/view/programming-the-internet/9781492081401)* (O'Reilly).
 
-Please see the following links to access exercises, errata / clarifications, and the e-book:
- - [Programming the IoT Kanban Board](https://github.com/orgs/programming-the-iot/projects/1)
- - [Errata and Clarifications](https://labbenchstudios.com/programming-the-iot-book/programming-the-iot-1st-edition/)
- - [Programming the Internet of Things Book](https://learning.oreilly.com/library/view/programming-the-internet/9781492081401/)
+The GDA is the middle tier. A Python Constrained Device App (CDA) collects sensor and system-performance data. This app receives that data, can hand an actuation command back, and is the place a cloud connection will attach. The CDA lives in a separate repository and is not modified here.
 
-## How to use this repository
-If you're reading [Programming the Internet of Things: An Introduction to Building Integrated, Device to Cloud IoT Solutions](https://learning.oreilly.com/library/view/programming-the-internet/9781492081401), you'll see a tie-in with the exercises described in each chapter and this repository. Most of the code in the main src tree is NOT implemented by design. It's intended for you - as the reader of my book (and possibly a student in one of my IoT courses) - to implement by filling in the implementation details as you work through each exercise.
+**This branch is Lab Module 08.** It adds a CoAP server on top of the MQTT client from Lab 07. The CoAP client and the cloud connector are still shells.
 
-A solution set is available, although I haven't yet released it. Stay tuned for updates on this topic.
+```mermaid
+---
+config:
+  layout: elk
+---
+flowchart LR
+  CDA["CDA\nPython device"]
+  BR["MQTT broker"]
+  GDA["GDA\nthis repo"]
+  CDA -->|publish telemetry| BR
+  BR -->|deliver| GDA
+  GDA -->|publish command| BR
+  BR -->|deliver| CDA
+  CDA -->|CoAP PUT| GDA
+  GDA -->|CoAP GET / OBSERVE| CDA
+```
 
-## This repository aligns to exercises in Programming the Internet of Things
-These components are all written in Java 11 (or higher), and correlate to the exercises designed for the Gateway Device Application (GDA) specified in my book [Programming the Internet of Things: An Introduction to Building Integrated, Device to Cloud IoT Solutions](https://learning.oreilly.com/library/view/programming-the-internet/9781492081401).
+## Highlights
 
-## How to navigate the directory structure for this repository
-This repository is comprised of the following top level paths:
-- [config](https://github.com/programming-the-iot/gda-java-components/tree/default/config): Contains basic configuration file(s).
-- [src](https://github.com/programming-the-iot/gda-java-components/tree/default/src): Contains the following source trees:
-  - [src/main/java](https://github.com/programming-the-iot/gda-java-components/tree/default/src/main/java): The main source tree for gda-java-components. Keep in mind that most of these classes are shell representations ONLY and must be implemented as part of the exercises referenced above.
-  - [src/test/java](https://github.com/programming-the-iot/gda-java-components/tree/default/src/test/java): The test source tree for gda-java-components. These are designed to perform very basic unit and integration testing of the implementation of the exercises referenced above. This tree is sectioned by part - part01, part02, part03, and part04 - which correspond to the structure of Programming the Internet of Things.
+- Java 11, built with Maven. GitHub Actions runs the unit tests on Temurin 21, and a second job runs the MQTT integration tests against Mosquitto.
+- MQTT with Eclipse Paho: connect, publish, subscribe, and the callback path into `DeviceDataManager` (Lab 07).
+- CoAP server with Eclipse Californium 3.14 (Lab 08). The server hosts three resources for the CDA:
+  - `PIOT/ConstrainedDevice/SensorMsg` accepts a sensor reading (PUT).
+  - `PIOT/ConstrainedDevice/SystemPerfMsg` accepts a system-performance reading (PUT).
+  - `PIOT/ConstrainedDevice/ActuatorCmd` returns the current command as JSON (GET) and can notify observers.
+- JSON in and out through Gson (`DataUtil`).
+- One orchestration class, `DeviceDataManager`, owns the system-performance sampler, the MQTT client, and the CoAP server. Each connection is created only when its `enable*` flag is true.
 
-Here are some other files at the top level that are important to review:
-- [pom.xml](https://github.com/programming-the-iot/gda-java-components/blob/default/pom.xml): The Maven project configuration file, with relevant depedencies, etc.
-- [README.md](https://github.com/programming-the-iot/gda-java-components/blob/default/README.md): This README.me file.
-- [LICENSE](https://github.com/programming-the-iot/gda-java-components/blob/default/LICENSE): The repository's LICENSE file.
+Not on this branch: the GDA's CoAP client (Lab 09), TLS and the humidity rule (Lab 10), and the cloud client (Lab 11). Optional DTLS for CoAP is not implemented.
 
-Lastly, here are some 'dot' ('.{filename}') files pertaining to dev environment setup that you may find useful (or not - if so, just delete them after cloning the repo):
-- [.classpath](https://github.com/programming-the-iot/gda-java-components/blob/default/.classpath): The Eclipse IDE CLASSPATH configuration file for your Java environment that may / may not be useful for your own cloned instance.
-- [.gitignore](https://github.com/programming-the-iot/gda-java-components/blob/default/.gitignore): The obligatory .gitignore that you should probably keep in place, with any additions that are relevant for your own cloned instance.
-- [.project](https://github.com/programming-the-iot/gda-java-components/blob/default/.project): The Eclipse IDE project configuration file that may / may not be useful for your own cloned instance. Note that using this file to help create your Eclipse IDE project will result in the project name 'piot-gda-java-components' (which can be changed, of course).
-- [.settings/org.eclipse.jdt.core.prefs](https://github.com/programming-the-iot/gda-java-components/blob/default/.settings/org.eclipse.jdt.core.prefs): The Eclipse IDE settings file, which is only included to assist with setting up an Eclipse dev environment related to my IoT courses and book exercises, which may / may not be useful for your own cloned instance.
+## Getting started
 
-NOTE: The directory structure and all files are subject to change based on feedback I receive from readers of my book and students in my IoT class, as well as improvements I find to be helpful for overall repo betterment.
+Requirements: JDK 11 or newer, Maven, and a checkout of this repository. The process working directory must be the repository root so `config/PiotConfig.props` is found.
 
-# Other things to know
+```bash
+mvn -B test -Dtest="programmingtheiot.unit.**.*Test"
+mvn -B package -DskipTests
+java -jar target/gateway-device-app-0.0.1-jar-with-dependencies.jar
+```
 
-## Pull requests
-PR's are disabled while the codebase is being developed.
+Pass `-c path/to/file` to use a different config file. With the committed config the process runs for about 60 seconds and exits. Set `enableRunForever = True` under `[GatewayDevice]` to keep it up. That flag is not set in the committed file.
 
-## Updates
-Much of this repository, and in particular unit and integration tests, will continue to evolve, so please check back regularly for potential updates. Please note that API changes can - and likely will - occur at any time.
+A local MQTT broker on `localhost:1883` is required only if `enableMqttClient` is true, which it is in the committed config. The CoAP server stays off until `enableCoapServer` is set to `True`. No certificates or passwords belong in `PiotConfig.props`. Put those in the files named by `credFile` and `certFile` under `cred/` and `cert/`, which git ignores.
 
-# REFERENCES
-This repository has external dependencies on other open source projects. I'm grateful to the open source community and authors / maintainers of the following libraries:
+## What is implemented
 
-Lab Module Library References (not all are required for each lab module):
+| Lab | GDA work | This branch |
+| --- | --- | --- |
+| 01 | Project setup | In `default` |
+| 02 | System performance sampling | In `default` |
+| 05 | Data containers, JSON, `DeviceDataManager` | In `default` |
+| 07 | `MqttClientConnector` | In `default` |
+| 08 | CoAP server and resource handlers | This branch |
+| 09 | CoAP client | Not started |
+| 10 | MQTT TLS, CDA subscriptions, humidity rule | Not started |
+| 11 | Cloud MQTT client | Not started |
 
-- [aws-iot-device-sdk-java](https://github.com/aws/aws-iot-device-sdk-java)
-  - Reference: AWS. AWS IoT Device SDK (Java). (2023) [Online]. Available: https://github.com/aws/aws-iot-device-sdk-java.
-- [aws-iot-device-sdk-java-samples](https://github.com/aws/aws-iot-device-sdk-java)
-  - Reference: AWS. AWS IoT Device SDK Samples (Java). (2023) [Online]. Available: https://github.com/aws/aws-iot-device-sdk-java.
-- [azure-iot-device-client](https://github.com/Azure/azure-iot-sdk-java)
-  - Reference: Microsoft. Azure IoT Device Client (Java). (2023) [Online]. Available: https://github.com/Azure/azure-iot-sdk-java.
-- [californium-core](https://github.com/eclipse/californium)
-  - Reference: Eclipse Foundation, Inc. Californium (Cf) - CoAP for Java. (2020) [Online]. Available. https://github.com/eclipse/californium.
-- [californium/scandium-core](https://github.com/eclipse/californium/tree/master/scandium-core)
-  - Reference: Eclipse Foundation, Inc. Scandium (Sc) - Security for Californium. (2021) [Online]. Available. https://github.com/eclipse/californium/tree/master/scandium-core.
-- [commons-cli](https://commons.apache.org/proper/commons-cli/)
-  - Reference: The Apache Software Foundation. Commons CLI. (2019) [Online]. Available. https://commons.apache.org/proper/commons-cli/.
-- [commons-configuration2](commons.apache.org/proper/commons-configuration/)
-  - Reference: The Apache Software Foundation. Commons Configuration 2. (2023) [Online]. Available: https://commons.apache.org/proper/commons-configuration/.
-- [org.eclipse.paho.client.mqttv3](https://www.eclipse.org/paho/)
-  - Reference: Eclipse Foundation, Inc. Eclipse Paho Java Client. (2020) [Online]. Available: https://github.com/eclipse/paho.mqtt.java.
-- [org.eclipse.paho.mqttv5.client](https://www.eclipse.org/paho/)
-  - Reference: Eclipse Foundation, Inc. Eclipse Paho Java Client. (2023) [Online]. Available: https://github.com/eclipse/paho.mqtt.java.
-- [gson](https://github.com/google/gson)
-  - Reference: Google. Gson. (2008) [Online]. Available: https://github.com/google/gson.
-- [influxdb-client-java](https://github.com/influxdata/influxdb-client-java)
-  - Reference: Influx Data, Inc. Influx DB. (2023) [Online]. Available: https://github.com/influxdata/influxdb-client-java.
-- [jakarta.mail-api](https://jakartaee.github.io/mail-api/)
-  - Reference: Eclipse Foundation, Inc. Jakarta Mail. (2023) [Online]. Available: https://github.com/jakartaee/mail-api.
-- [jedis](https://github.com/redis/jedis)
-  - Reference: J. Leibiusky. Jedis. (2020) [Online]. Available: https://github.com/redis/jedis.
-- [junit](https://github.com/junit-team/junit4/)
-  - Reference: JUnit. JUnit 4. (2020) [Online]. Available: https://junit.org/junit4/.
+Labs 03, 04, and 06 do not change the GDA.
 
-NOTE: This list will be updated as other libraries / dependencies are incorporated.
+## Lab 08: CoAP server
 
-# FAQ
-For typical questions (and answers) to the repositories of the Programming the IoT project, please see the [FAQ](https://github.com/programming-the-iot/book-exercise-tasks/blob/default/FAQ.md).
+`CoapServerGateway` is an adapter around Californium's `CoapServer`. It does not subclass it. The constructor builds the resource tree. `startServer()` and `stopServer()` delegate to the library. `stopServer()` also calls `destroy()` and rebuilds the tree, because `stop()` alone leaves Californium threads running.
 
-# IMPORTANT NOTES
-This code base is under active development.
+A name such as `PIOT/ConstrainedDevice/SensorMsg` is three resources. `createAndAddResourceChain` walks that path and reuses a parent that already exists, so the three handlers share `PIOT/ConstrainedDevice`.
 
-If  any  code  samples  or  other  technology  this  work  contains, describes, and / or is  subject  to  open  source licenses  or  the  intellectual  property  rights  of  others,  it  is  your  responsibility  to  ensure  that  your  use thereof complies with such licenses and/or rights.
+The server listens on Californium's default endpoint, all interfaces, UDP port 5683. The committed `host` under `[Coap.GatewayService]` stays `localhost`. Binding only to `127.0.0.1` would miss a client that resolves `localhost` to IPv6.
 
-# LICENSE
-Please see [LICENSE](https://github.com/programming-the-iot/gda-java-components/blob/default/LICENSE) if you plan to use this code.
+```mermaid
+---
+config:
+  layout: elk
+---
+classDiagram
+  class DeviceDataManager
+  class CoapServerGateway
+  class UpdateTelemetryResourceHandler
+  class UpdateSystemPerformanceResourceHandler
+  class GetActuatorCommandResourceHandler
+  class IActuatorDataListener
+  DeviceDataManager --> CoapServerGateway
+  CoapServerGateway --> UpdateTelemetryResourceHandler
+  CoapServerGateway --> UpdateSystemPerformanceResourceHandler
+  CoapServerGateway --> GetActuatorCommandResourceHandler
+  GetActuatorCommandResourceHandler ..|> IActuatorDataListener
+  DeviceDataManager --> IActuatorDataListener
+```
 
-Please refer to the referenced libraries for their respective licenses.
+`UpdateTelemetryResourceHandler` and `UpdateSystemPerformanceResourceHandler` implement PUT. The body is UTF-8 JSON, converted with `DataUtil`, then handed to `DeviceDataManager`. The reply is 2.04 when a listener is set, 4.00 when the JSON cannot be parsed, and 5.03 when no listener is set. GET replies `2.05` and the text `GET successful.` POST and DELETE are left to Californium, which answers 4.05. The handler does not call `accept()` first, so the response can ride on the ACK.
+
+`GetActuatorCommandResourceHandler` implements GET only. It stores one `ActuatorData`. `DeviceDataManager` holds the handler as its `IActuatorDataListener`. `onActuatorDataUpdate` copies the new command and calls `changed()`, which notifies CoAP observers.
+
+```mermaid
+---
+config:
+  layout: elk
+---
+sequenceDiagram
+  participant CDA
+  participant H as SensorMsg handler
+  participant D as DeviceDataManager
+  CDA->>H: PUT SensorData JSON
+  H->>D: handleSensorMessage
+  H-->>CDA: 2.04 Changed
+```
+
+```mermaid
+---
+config:
+  layout: elk
+---
+sequenceDiagram
+  participant CDA
+  participant H as ActuatorCmd handler
+  participant D as DeviceDataManager
+  CDA->>H: GET, observe
+  H-->>CDA: 2.05 current command
+  D->>H: onActuatorDataUpdate
+  H-->>CDA: observe notification
+```
+
+The second diagram is the callback path. Nothing on this branch decides *when* to send a command. That rule is Lab 10. The handler and the registration are in place so the call has somewhere to go.
+
+## Configuration flags
+
+Committed values in `config/PiotConfig.props`. Connection flags stay at the template defaults so a clone does not open a broker or a CoAP port unless you change them locally. Do not commit a machine-specific host or a flipped `enable*` flag.
+
+| Key | Section | Committed value | Effect |
+| --- | --- | --- | --- |
+| `enableMqttClient` | `GatewayDevice` | `True` | Creates `MqttClientConnector` |
+| `enableCoapServer` | `GatewayDevice` | `False` | Creates and starts `CoapServerGateway` |
+| `enableCoapClient` | `GatewayDevice` | `False` | Unused until Lab 09 |
+| `enableCloudClient` | `GatewayDevice` | `False` | Unused until Lab 11 |
+| `enableSystemPerformance` | `GatewayDevice` | `True` | Samples CPU and memory |
+| `host`, `port` | `Coap.GatewayService` | `localhost`, `5683` | Read by later clients. The server itself listens on all interfaces, port 5683 |
+| `host`, `port` | `Mqtt.GatewayService` | `localhost`, `1883` | Local broker. `enableCrypt` is `False` |
+| `credFile`, `certFile` | each connection section | paths under `./cred` and `./cert` | Files are gitignored. Not present in this clone |
+
+Californium writes `Californium3.properties` into the working directory when the server starts. That file is gitignored.
+
+## Tests
+
+Ran on this branch:
+
+- `mvn test -Dtest="programmingtheiot.unit.**.*Test"` — passed (36 tests). Same set CI runs in the `unit-tests` job.
+- A short CoAP check against a server started in-process: discovery listed `ActuatorCmd`, `SensorMsg`, and `SystemPerfMsg`; GET on system performance returned `2.05` and `GET successful.`; PUT of system-performance JSON and sensor JSON returned `2.04`; GET on the actuator resource returned JSON; POST returned `4.05`. The listener logged the parsed readings.
+
+Not run:
+
+- `CoapServerGatewayTest`. It sleeps about two minutes and catches every exception, so a green result would not prove much. The check above exercises the same discovery and GET path without the sleep.
+- Anything that needs the CDA, a cloud account, or a CoAP client. Those are later labs.
+- The MQTT integration job needs a broker. It is unchanged from Lab 07 and was not re-run for this lab. CI still runs it on `labmodule*` branches.
+
+No unit test was excluded from CI. There was nothing to put back into the `-Dtest` filter.
+
+## Course and upstream
+
+This fork started from [programming-the-iot/gda-java-components](https://github.com/programming-the-iot/gda-java-components). The exercise cards are the issues in [programming-the-iot/book-exercise-tasks](https://github.com/programming-the-iot/book-exercise-tasks/issues), on the [course Kanban board](https://github.com/orgs/programming-the-iot/projects/1). Where a card and the book chapter disagree, the card is what this code follows. One example: the book calls `context.accept()` before responding to a CoAP PUT; the card says not to, and this server does not.
+
+The lab write-up for the course (the short description and the diagram pasted into Canvas) is maintained separately. It is not in this repository.
+
+## Links
+
+- [Programming the IoT Kanban board](https://github.com/orgs/programming-the-iot/projects/1)
+- [Errata and clarifications](https://labbenchstudios.com/programming-the-iot-book/programming-the-iot-1st-edition/)
+- [Programming the Internet of Things (O'Reilly)](https://learning.oreilly.com/library/view/programming-the-internet/9781492081401/)
+
+## Repository layout
+
+- [config](config): `PiotConfig.props`, read by `ConfigUtil`. Keys are the constants in `ConfigConst`.
+- [src/main/java](src/main/java): the GDA. Packages follow the upstream layout: `common`, `data`, `gda.app`, `gda.connection`, `gda.system`.
+- [src/test/java](src/test/java): upstream unit tests under `programmingtheiot.unit` and integration tests under `programmingtheiot.integration`.
+- [pom.xml](pom.xml): Maven build. Compiles for Java 11. The runnable jar is built with the assembly plugin.
+
+`.gitignore` keeps `/target`, `cred/`, `cert/`, and `Californium*.properties` out of git.
+
+## Libraries
+
+Lab modules pull these in. Not every lab needs every library.
+
+- [Eclipse Californium](https://github.com/eclipse/californium) (`californium-core` 3.14.0) and [Scandium](https://github.com/eclipse/californium/tree/master/scandium-core). CoAP. Scandium is on the classpath for a later DTLS exercise and is not used yet.
+- [Eclipse Paho](https://github.com/eclipse/paho.mqtt.java) MQTT v3 and v5 clients. This app uses the v3 client.
+- [Gson](https://github.com/google/gson). JSON for the data objects.
+- [Commons Configuration 2](https://commons.apache.org/proper/commons-configuration/) and [Commons CLI](https://commons.apache.org/proper/commons-cli/).
+- JUnit 4, for the upstream tests.
+
+Cloud, mail, Redis, and InfluxDB dependencies are declared for later labs and are not used by this branch.
+
+## License
+
+MIT. See [LICENSE](LICENSE). Upstream sources in this tree keep their original license header, which is the same MIT license, copyright Andrew D. King where that header says so.
+
+The libraries above have their own licenses. Californium and Paho are Eclipse Distribution License / Eclipse Public License.
