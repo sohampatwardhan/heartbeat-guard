@@ -375,8 +375,11 @@ public class CloudClientConnector implements ICloudClient, IConnectionListener
 		}
 		
 		/**
-		 * Parses the payload as {@link ActuatorData}. ON and OFF are
-		 * forwarded. Any other value, including the provisioning value,
+		 * Parses the payload as {@link ActuatorData}. The cloud message
+		 * carries ON or OFF in {@code value}. The CDA decides from
+		 * {@code command}, which a parsed payload leaves at its default,
+		 * so this sets {@code command} to the same ON or OFF before
+		 * forwarding. Any other value, including the provisioning value,
 		 * is dropped.
 		 * 
 		 * @param topic The cloud topic.
@@ -399,11 +402,13 @@ public class CloudClientConnector implements ICloudClient, IConnectionListener
 				switch (val) {
 				case ConfigConst.ON_COMMAND:
 					_Logger.info("Received LED enablement message [ON].");
+					actuatorData.setCommand(ConfigConst.ON_COMMAND);
 					actuatorData.setStateData("LED switching ON");
 					break;
 					
 				case ConfigConst.OFF_COMMAND:
 					_Logger.info("Received LED enablement message [OFF].");
+					actuatorData.setCommand(ConfigConst.OFF_COMMAND);
 					actuatorData.setStateData("LED switching OFF");
 					break;
 					
