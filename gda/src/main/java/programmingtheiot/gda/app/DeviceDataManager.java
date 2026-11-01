@@ -26,6 +26,7 @@ import programmingtheiot.data.SystemPerformanceData;
 import programmingtheiot.data.SystemStateData;
 
 import programmingtheiot.gda.connection.CloudClientConnector;
+import programmingtheiot.gda.connection.CoapClientConnector;
 import programmingtheiot.gda.connection.CoapServerGateway;
 import programmingtheiot.gda.connection.IPersistenceClient;
 import programmingtheiot.gda.connection.IPubSubClient;
@@ -38,9 +39,9 @@ import programmingtheiot.gda.system.SystemPerformanceManager;
 
 /**
  * Central data hub for the GDA. Owns the SystemPerformanceManager, the
- * MQTT client (MqttClientConnector), and the CoAP server
- * (CoapServerGateway). Later labs add the CoAP client, cloud, and
- * persistence connections.
+ * MQTT client (MqttClientConnector), the CoAP server
+ * (CoapServerGateway), and the CoAP client (CoapClientConnector).
+ * Later labs add the cloud and persistence connections.
  * <p>
  * Implements IDataMessageListener – each manager and connection sends its
  * data here, and this class decides what to do with it. For now each
@@ -58,6 +59,7 @@ public class DeviceDataManager implements IDataMessageListener
 	
 	private boolean enableMqttClient = true;
 	private boolean enableCoapServer = false;
+	private boolean enableCoapClient = false;
 	private boolean enableCloudClient = false;
 	private boolean enableSmtpClient = false;
 	private boolean enablePersistenceClient = false;
@@ -69,6 +71,7 @@ public class DeviceDataManager implements IDataMessageListener
 	private IPersistenceClient persistenceClient = null;
 	private IRequestResponseClient smtpClient = null;
 	private CoapServerGateway coapServer = null;
+	private CoapClientConnector coapClient = null;
 	private SystemPerformanceManager sysPerfMgr = null;
 	
 	// constructors
@@ -91,6 +94,10 @@ public class DeviceDataManager implements IDataMessageListener
 		this.enableCoapServer =
 			configUtil.getBoolean(
 				ConfigConst.GATEWAY_DEVICE, ConfigConst.ENABLE_COAP_SERVER_KEY);
+		
+		this.enableCoapClient =
+			configUtil.getBoolean(
+				ConfigConst.GATEWAY_DEVICE, ConfigConst.ENABLE_COAP_CLIENT_KEY);
 		
 		this.enableCloudClient =
 			configUtil.getBoolean(
@@ -396,6 +403,11 @@ public class DeviceDataManager implements IDataMessageListener
 		
 		if (this.enableCoapServer) {
 			this.coapServer = new CoapServerGateway(this);
+		}
+		
+		if (this.enableCoapClient) {
+			this.coapClient = new CoapClientConnector();
+			this.coapClient.setDataMessageListener(this);
 		}
 		
 		if (this.enableCloudClient) {
