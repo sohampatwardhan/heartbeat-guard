@@ -256,3 +256,34 @@ jobs:
       - name: Mosquitto log
         if: always()
         run: cat mosquitto.log || true
+
+  # Lab Module 08: the CoAP server test starts its own server. The client
+  # methods it calls are still stubs until Lab Module 09, so this job checks
+  # that the server starts, the resources register, and the process exits
+  # cleanly. It does not need a broker or the GDA.
+  coap-server-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/tests
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run CoapServerAdapterTest
+        timeout-minutes: 5
+        run: |
+          python -m unittest -v tests.integration.connection.test_CoapServerAdapter 2>&1 | tee coap-server.log
+          status=${PIPESTATUS[0]}
+          if grep -qE 'Traceback|Exception in thread' coap-server.log; then
+            echo "::error::CoapServerAdapterTest logged an exception"
+            status=1
+          fi
+          exit $status
