@@ -6,7 +6,7 @@
 
 A Python edge application that senses, decides, and acts, then exposes that data to a gateway over MQTT and CoAP. This repository is the **Constrained Device Application (CDA)** from Andrew D. King's *Programming the Internet of Things*: the device-side tier of a three-tier IoT system. I built it for TELE 6530 Connected Devices at Northeastern University. The gateway (Java) and the cloud functions live in other repositories.
 
-The CDA is Python 3. It uses **paho-mqtt 2.x** for MQTT, **CoAPthon3** for a CoAP server and a CoAP client, JSON for the message bodies, and **GitHub Actions** for CI. TLS for the MQTT connection is a later lab; it is not wired up on this branch. The cloud tier is reached from the gateway, not from this process.
+The CDA is Python 3. It uses **paho-mqtt 2.x** for MQTT, **CoAPthon3** for a CoAP server and a CoAP client, JSON for the message bodies, optional **TLS** to the MQTT broker, and **GitHub Actions** for CI. TLS is implemented and left off in the committed configuration. The cloud tier is reached from the gateway, not from this process.
 
 ## Overview
 
@@ -16,7 +16,7 @@ The CDA is Python 3. It uses **paho-mqtt 2.x** for MQTT, **CoAPthon3** for a CoA
 | Gateway (GDA) | A nearby Java service | Separate repository. Talks to the CDA |
 | Cloud (CSF) | Hosted analytics and dashboards | Separate repository. The GDA talks to it |
 
-On this branch the CDA collects temperature, humidity, pressure, CPU, and memory; applies a small HVAC rule; publishes and subscribes with an MQTT client; can host a CoAP server the gateway calls; and can call the gateway's CoAP server as a client. Encrypted MQTT and sending readings upstream are not in this branch yet.
+On this branch the CDA collects temperature, humidity, pressure, CPU, and memory; applies a small HVAC rule; exchanges MQTT with a broker, including actuator commands; can host a CoAP server; can call a CoAP server as a client; and sends new readings upstream over MQTT or CoAP. Encrypted MQTT is in the client and switched off until a broker certificate is configured. The cloud tier is still the gateway's job.
 
 ```mermaid
 ---
@@ -37,7 +37,7 @@ flowchart LR
     CDA --> Mqtt
     CDA --> CoapSrv
     CDA --> CoapCli
-    Mqtt <-->|MQTT, plain TCP| Broker
+    Mqtt <-->|MQTT, TLS optional| Broker
     Broker <-->|MQTT| GDA
     GDA -->|CoAP GET and OBSERVE| CoapSrv
     GDA -->|CoAP PUT actuator| CoapSrv
@@ -45,14 +45,16 @@ flowchart LR
     GDA -.->|not this repo| Cloud
 ```
 
-MQTT on this branch connects, publishes, and subscribes. An actuator command that arrives on MQTT is logged; it is not yet turned into an `ActuatorData` command. A CoAP PUT to this process does run an actuator. The CoAP client calls the gateway when `enableCoapClient` is true (the committed default on this branch). The cloud box is the rest of the course design. Nothing in this repository calls it.
+The committed MQTT connection is plain TCP on port 1883. Set `enableCrypt` to use TLS on `securePort`. After CONNACK the client subscribes to `PIOT/ConstrainedDevice/ActuatorCmd` and runs the command. A CoAP PUT to this process does the same. Readings go upstream as an MQTT publish, and as a CoAP PUT when the CoAP client is enabled. That flag is false here, because the PUT waits for a server. The cloud box is the rest of the course design. Nothing in this repository calls it.
 
 ## Highlights
 
 * Simulated sensors and actuators, with an optional Sense HAT emulator (Sense-Emu and pisense).
 * A local HVAC rule: temperature outside a configured band turns the HVAC on.
 * JSON containers for sensor, actuator, and system-performance data (`DataUtil`).
-* An MQTT client (paho-mqtt 2.x) with connect, publish, subscribe, and a GitHub Actions job that checks the broker log.
+* An MQTT client (paho-mqtt 2.x) with connect, publish, subscribe, optional TLS, and a GitHub Actions job that checks the broker log.
+* Actuator commands from MQTT (`onConnect` subscribes; the payload becomes `ActuatorData`) or from a CoAP PUT.
+* Upstream delivery of sensor and system-performance JSON: MQTT publish, and a CoAP PUT when that client is on.
 * A CoAP server (CoAPthon3) with observable telemetry and system-performance resources, plus a PUT resource for actuation.
 * A CoAP client for GET, PUT, POST, DELETE, discovery, and OBSERVE against the gateway.
 * CI on Ubuntu: unit tests, headless emulator tests, MQTT tests against Mosquitto, and a CoAP server test that needs no peer.
@@ -83,11 +85,11 @@ The lab write-ups are in [sohampatwardhan/book-exercise-docs](https://github.com
 | 07 | MQTT client (GDA) | Pending | GDA only | n/a |
 | 08 | CoAP server | In review | `CoapServerAdapter` (CoAPthon3) with actuator, telemetry and system performance resource handlers, started from `DeviceDataManager` when `enableCoapServer` is true | [README-CDA](https://github.com/sohampatwardhan/book-exercise-docs/blob/default/labmodule08/README-CDA.md) |
 | 09 | CoAP clients | In review | `CoapClientConnector` (CoAPthon3): GET, PUT, POST, DELETE, discovery, and OBSERVE, created when `enableCoapClient` is true | [README-CDA](https://github.com/sohampatwardhan/book-exercise-docs/blob/default/labmodule09/README-CDA.md) |
-| 10 | Edge integration | Pending | | [README-CDA](https://github.com/sohampatwardhan/book-exercise-docs/blob/default/labmodule10/README-CDA.md) |
+| 10 | Edge integration | In review | MQTT TLS, actuator commands from `onConnect`, and upstream MQTT publish / CoAP PUT of sensor and system-performance data | [README-CDA](https://github.com/sohampatwardhan/book-exercise-docs/blob/default/labmodule10/README-CDA.md) |
 | 11 | Cloud integration | Pending | GDA and CSF only | n/a |
 | 12 | Semester project | Pending | | [README-CDA](https://github.com/sohampatwardhan/book-exercise-docs/blob/default/labmodule12/README-CDA.md) |
 
-`MqttClientConnector` is done (Lab 06). `CoapServerAdapter`, its handlers, and `CoapClientConnector` are done (Labs 08 and 09). The `embedded/` package is still the upstream shell.
+`MqttClientConnector` (Lab 06) now also does TLS and actuator commands (Lab 10). `CoapServerAdapter`, its handlers, and `CoapClientConnector` are done (Labs 08 and 09). Readings are sent upstream from `DeviceDataManager`. The `embedded/` package is still the upstream shell.
 
 ## Architecture
 
@@ -108,7 +110,7 @@ Some notes on the design:
 * pisense is only imported in emulator mode: the managers load the emulator classes using `import_module()` when `enableEmulator = True`, so pisense and GTK aren't needed for the simulators.
 * Scheduling: `SystemPerformanceManager` and `SensorAdapterManager` each have an APScheduler `BackgroundScheduler` that calls `handleTelemetry()` every `pollCycleSecs` seconds.
 * Simulated data: `SensorDataGenerator` builds a daily data set for each sensor between the configured `*SimFloor` and `*SimCeiling`, and each simulator steps through it one entry per poll.
-* Upstream transmission: `DeviceDataManager._handleUpstreamTransmission()` only logs for now – sending upstream over MQTT or CoAP comes in a later lab module.
+* Upstream transmission: `DeviceDataManager._handleUpstreamTransmission()` publishes the JSON on MQTT when the client exists, and PUTs it over CoAP when that client exists. Publish returns as soon as the message is queued, so an actuation response can be published from the MQTT network thread.
 
 ### Class diagrams
 
@@ -522,7 +524,61 @@ sequenceDiagram
     H-->>GDA: 2.04 JSON
 ```
 
-An MQTT message on `PIOT/ConstrainedDevice/ActuatorCmd` is delivered to `MqttClientConnector.onMessage`, which logs the payload. Turning that payload into an actuator command is Lab 10. Sending sensor JSON upstream (`_handleUpstreamTransmission`) only logs on this branch.
+### Actuator command over MQTT (Lab 10)
+
+`onConnect` subscribes after the broker accepts the connection, and again after every reconnect. Messages on that topic skip the generic `onMessage` logger and go to `onActuatorCommandMessage`. The same `handleActuatorCommandMessage` path runs as for a CoAP PUT. `publishMessage` returns when paho has queued the payload, so the response publish on this thread does not wait for a QoS acknowledgement.
+
+```mermaid
+---
+config:
+    layout: elk
+---
+sequenceDiagram
+    participant GDA as GDA
+    participant Broker as MQTT broker
+    participant Mqtt as MqttClientConnector
+    participant DDM as DeviceDataManager
+    participant Act as ActuatorAdapter<br/>Manager
+
+    Mqtt->>Broker: SUBSCRIBE ActuatorCmd
+    GDA->>Broker: PUBLISH ActuatorCmd JSON
+    Broker->>Mqtt: onActuatorCommandMessage
+    Mqtt->>DDM: handleActuatorCommandMessage
+    DDM->>Act: sendActuatorCommand
+    Act-->>DDM: ActuatorData response
+    DDM->>Mqtt: publish ActuatorResponse
+    Mqtt->>Broker: PUBLISH, queued
+```
+
+### Upstream transmission (Lab 10)
+
+`handleSensorMessage` and `handleSystemPerformanceMessage` cache the reading, run the HVAC rule, notify a CoAP resource handler when one is registered, then call `_handleUpstreamTransmission`. An actuator response uses that method too.
+
+```mermaid
+---
+config:
+    layout: elk
+---
+sequenceDiagram
+    participant Src as Sensor or<br/>system manager
+    participant DDM as DeviceDataManager
+    participant Mqtt as MqttClientConnector
+    participant Broker as MQTT broker
+    participant Coap as CoapClientConnector
+    participant GDA as GDA CoAP server
+
+    Src->>DDM: handleSensorMessage
+    Note over DDM: cache, HVAC rule,<br/>CoAP handler if registered
+    DDM->>Mqtt: publishMessage(SensorMsg, JSON)
+    Mqtt->>Broker: PUBLISH, no wait
+    opt enableCoapClient
+        DDM->>Coap: sendPutRequest(SensorMsg, JSON)
+        Coap->>GDA: PUT
+        GDA-->>Coap: 2.04 or timeout
+    end
+```
+
+The committed configuration leaves `enableCoapClient` false, so the CoAP branch does not run. A missing gateway would otherwise block each reading for the request timeout. TLS was not exercised: `enableCrypt` is false and no CA file is in the repo.
 
 ### CoAP client (Lab 09)
 
@@ -587,7 +643,7 @@ sequenceDiagram
 
 ## Getting started
 
-All commands run from the repository root. The committed configuration uses the simulators (`enableEmulator = False`). It sets `enableMqttClient = True`, so startup tries `localhost:1883`. Sensing and the HVAC rule still run if that broker is down. It also sets `enableCoapClient = True`, so startup opens a CoAP client aimed at `127.0.0.1:5683`. Requests time out until a CoAP server (usually the GDA) is listening there. `enableCoapServer` is `False`, so this process does not bind UDP 5683. Turn the server on only when this CDA should be the CoAP server, and turn the client off for that run so it is not also a client of itself.
+All commands run from the repository root. The committed configuration uses the simulators (`enableEmulator = False`). It sets `enableMqttClient = True`, so startup tries `localhost:1883` with TLS off. Sensing and the HVAC rule still run if that broker is down. `enableCoapClient` and `enableCoapServer` are both `False`: startup does not open a CoAP client and does not bind UDP 5683. Turn the client on only while the GDA's CoAP server is listening. Turn the server on only when this CDA should be the CoAP server, and leave the client off for that run.
 
 ```bash
 python3 -m venv .venv-linux
@@ -702,11 +758,13 @@ These `[ConstrainedDevice]` settings in [`config/PiotConfig.props`](config/PiotC
 | `triggerHvacTempFloor`, `triggerHvacTempCeiling` | `18.0`, `20.0` | Below the floor or above the ceiling sends HVAC ON, in range sends HVAC OFF |
 | `humiditySimFloor` / `Ceiling`, `pressureSimFloor` / `Ceiling`, `tempSimFloor` / `Ceiling` | 35 to 45, 990 to 1010, 15 to 25 | Ranges for the simulated data sets |
 | `runForever` | `False` | Keeps the CDA running until it's stopped |
-| `enableMqttClient` | `True` | Creates `MqttClientConnector` and connects to `[Mqtt.GatewayService]` (default `localhost:1883`) |
+| `enableMqttClient` | `True` | Creates `MqttClientConnector`, connects to `[Mqtt.GatewayService]`, and subscribes to `ActuatorCmd` after CONNACK |
 | `enableCoapServer` | `False` | `True` starts `CoapServerAdapter` on the CoAP host and port (committed host `127.0.0.1`, port `5683`) |
-| `enableCoapClient` | `True` | Creates `CoapClientConnector` aimed at `[Coap.GatewayService]` (`127.0.0.1:5683`). A PUT or GET waits for a response |
+| `enableCoapClient` | `False` | `True` creates `CoapClientConnector` and PUTs each new reading to the gateway. The PUT waits for a response, so leave this off unless that server is up |
+| `enableCrypt` | `False` | In `[Mqtt.GatewayService]`. `True` loads `certFile` as the broker CA and connects on `securePort` (8883). A failed TLS setup stays on port 1883 |
+| `enableInsecureTLS` | absent | Add under `[Mqtt.GatewayService]` only to debug a certificate mismatch. The socket stays encrypted, and the server certificate is not checked |
 
-`[Mqtt.GatewayService]` also has `enableCrypt` and `certFile`. This branch's MQTT client does not read them, so the connection stays plain TCP on port 1883. `enableSimulator` and `enableSenseHAT` are unused. Actuation is always on. There is no `enableInsecureTLS` key yet.
+`enableSimulator` and `enableSenseHAT` are unused. Actuation is always on. Do not commit a CA file, a private key, or a cloud token.
 
 ## Testing
 
@@ -731,28 +789,18 @@ done
 
 `test_DataIntegration` fails unless the GDA's `DataIntegrationTest` has written its files to `/tmp/gda-data` first. All the other unit tests pass.
 
-Integration tests that pass up to Lab 06:
-
-| Mode | Modules |
-| --- | --- |
-| Simulators (`enableEmulator = False`) | `tests.integration.app.test_ConstrainedDeviceApp`, `tests.integration.app.test_DeviceDataManagerNoComms`, `tests.integration.system.test_SystemPerformanceManager`, `tests.integration.system.test_SensorAdapterManager`, `tests.integration.system.test_ActuatorAdapterManager` |
-| Emulator (`sense_emu_gui` running, `enableEmulator = True`) | All nine modules in `tests.integration.emulated`: `test_SenseHatEmulatorQuick`, `test_HumidityEmulatorTask`, `test_PressureEmulatorTask`, `test_TemperatureEmulatorTask`, `test_HumidifierEmulatorTask`, `test_HvacEmulatorTask`, `test_LedDisplayEmulatorTask`, `test_SensorEmulatorManager`, `test_ActuatorEmulatorManager` |
-
-| MQTT (a Mosquitto 2.x broker on `localhost:1883`, e.g. `mosquitto -v`) | `tests.integration.connection.test_MqttClientConnector` (`testConnectAndDisconnect` and `testConnectAndCDAManagementStatusPubSub`), `tests.integration.connection.test_MqttClientControlPacket`, `tests.integration.app.test_DeviceDataManagerWithMqttClientOnly` |
-| CoAP server (no external peer; the test starts `CoapServerAdapter` itself) | `tests.integration.connection.test_CoapServerAdapter` (`testConnectAndDiscover` and `testConnectAndGetCon`; the client calls are no-ops until Lab 09) |
-
 What needs another process:
 
 | Needs | What was run |
 | --- | --- |
 | Nothing (unit tests, one module per process) | All of `tests/unit` except `test_DataIntegration`, which waits for files the GDA writes under `/tmp/gda-data`. That module stays in `PENDING_TESTS` |
 | UDP 5683 free, no peer | `test_CoapServerAdapter` (about 16 seconds). It starts its own server. `testConnectAndDiscover` logged the link format. `testConnectAndGetCon` sent three confirmable GETs and got 2.05 JSON. The JSON value is the default reading on the handler registered at startup, because the test's second registration of that path is ignored |
-| Mosquitto on `localhost:1883` | The Lab 06 MQTT modules. They take about two and a half minutes because several sleeps last past the 60-second keep-alive |
-| `sense_emu_gui` | The nine emulator modules. Each scrolls the LED matrix, so each one takes tens of seconds |
-| The GDA's CoAP server | `test_CoapClientConnector`. Every case is still skipped. POST and DELETE against the GDA are expected to come back 4.05, because the GDA telemetry resource implements PUT only. OBSERVE needs the GDA to notify. None of these were run |
+| Mosquitto on `localhost:1883`, TLS off | `testConnectAndDisconnect`, `testNewActuatorCmdPubSub` (the connector received its own actuator command), and `MqttClientControlPacketTest.testPubSub` (QoS 1 and QoS 2). The keep-alive tests (`testServerPing`, `testConnectAndCDAManagementStatusPubSub`) and `test_DeviceDataManagerWithMqttClientOnly` were not run this pass. The CI job still runs the MQTT modules against Mosquitto |
+| `sense_emu_gui` | The nine modules in `tests.integration.emulated` (`test_SenseHatEmulatorQuick`, humidity, pressure, temperature, humidifier, HVAC, LED, and the two manager tests). Each scrolls the LED matrix. These passed in Lab 04 and were not re-run for Lab 10 |
+| Simulators only | `test_ConstrainedDeviceApp`, `test_DeviceDataManagerNoComms`, and the three `tests.integration.system` manager tests. They passed in earlier labs. With `enableMqttClient = True` they also try the broker. Not re-run for Lab 10 |
+| The GDA | `test_CoapClientConnector` (still skipped), the five-minute `testDeviceDataMgrTimedIntegration` (also wants Sense-Emu), and any CoAP upstream check. Not run. POST and DELETE to the GDA are expected to come back 4.05 |
+| A TLS broker and a CA file | Not run. `enableCrypt` stays false. PIOT-INT-10-004 was not run |
 | Files from the GDA | `test_DataIntegration`, still listed in `PENDING_TESTS`. Not run |
-
-`MqttClientControlPacketTest` is the one that exchanges all 14 MQTT 3.1.1 control packet types. With the broker running, the `DeviceDataManager` MQTT test also connects to it.
 
 ## Continuous integration
 
@@ -801,9 +849,9 @@ What needs another process:
 
 The project structure, interfaces, configuration logic, constants, and test cases come from Andrew D. King's [cda-python-components](https://github.com/programming-the-iot/cda-python-components), written for *Programming the Internet of Things* and the Connected Devices course. The code follows his conventions: CapWords module names, camelCase functions and variables, and empty `I*` classes as interfaces so they match the Java gateway. The license is MIT; see [LICENSE](LICENSE). Each library below has its own license.
 
-**Upstream (kept as provided):** `BaseIotData`, `ConfigUtil`, `ConfigConst`, `SensorDataGenerator`, the `I*` interfaces, `ResourceNameEnum`, the test modules, the IDE files, and `embedded/`.
+**Upstream (kept as provided):** `BaseIotData`, `ConfigUtil`, `ConfigConst` except the `enableInsecureTLS` key added for Lab 10, `SensorDataGenerator`, the `I*` interfaces, `ResourceNameEnum`, the test modules, the IDE files, and `embedded/`.
 
-**My work:** `cda/app`, `cda/system`, `cda/emulated`, `cda/sim` except `SensorDataGenerator`, `SensorData`, `ActuatorData`, `SystemPerformanceData`, `DataUtil`, `MqttClientConnector`, `CoapServerAdapter`, `CoapClientConnector`, `HandleActuatorEvent`, `GetTelemetryResourceHandler`, `GetSystemPerformanceResourceHandler`, `UpdateActuatorResourceHandler`, `test_MqttClientControlPacket`, the CI workflow, and small edits to `PiotConfig.props` plus two simulator tests and the skip annotations in `test_MqttClientConnector`.
+**My work:** `cda/app`, `cda/system`, `cda/emulated`, `cda/sim` except `SensorDataGenerator`, `SensorData`, `ActuatorData`, `SystemPerformanceData`, `DataUtil`, `MqttClientConnector` (including TLS and `onActuatorCommandMessage`), `CoapServerAdapter`, `CoapClientConnector`, `HandleActuatorEvent`, the three CoAP resource handlers, `test_MqttClientControlPacket`, `RecordingDataMessageListener` in `test_MqttClientConnector`, the CI workflow, and small edits to `PiotConfig.props` plus two simulator tests and the skip annotations in `test_MqttClientConnector`.
 
 Course and book resources:
 
