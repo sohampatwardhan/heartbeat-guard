@@ -28,7 +28,7 @@ import programmingtheiot.data.SystemPerformanceData;
  * <p>
  * A PUT carries {@link SystemPerformanceData} as UTF-8 JSON. The handler
  * converts it and hands it to {@link IDataMessageListener}. GET is logged
- * and answered; PUT and DELETE are left to {@link CoapResource}, which
+ * and answered; POST and DELETE are left to {@link CoapResource}, which
  * replies 4.05 (Method Not Allowed). The response is sent immediately so
  * Californium can piggyback it on the ACK.
  */
