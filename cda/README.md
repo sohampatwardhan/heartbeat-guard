@@ -417,7 +417,7 @@ sequenceDiagram
 
 ### CoAP client (Lab 09)
 
-`CoapClientConnector` implements `IRequestResponseClient`. `DeviceDataManager` creates it when `enableCoapClient` is true and passes itself as the listener. GET, PUT, POST, DELETE, and discovery run on the caller's thread. OBSERVE keeps a callback so later notifications can arrive after `startObserver` returns.
+`CoapClientConnector` implements `IRequestResponseClient`. `DeviceDataManager` creates it when `enableCoapClient` is true and passes itself as the listener. GET, PUT, POST, DELETE, and discovery run on the caller's thread, and each returns True only for a 2.xx response, so the 4.05 the GDA sends for POST and DELETE gives False. Each OBSERVE runs on its own CoAPthon client, so its notifications can arrive after `startObserver` returns and never take the response meant for another request.
 
 ```mermaid
 ---
@@ -439,7 +439,9 @@ classDiagram
     class CoapClientConnector {
         -HelperClient coapClient
         -dict observeRequests
+        -dict observeClients
         +setDataMessageListener(listener) bool
+        -_isSuccess(response) bool
     }
     class HandleActuatorEvent {
         +handleActuatorResponse(response) void
@@ -474,7 +476,7 @@ sequenceDiagram
     Cli->>DDM: handleActuatorCommandMessage
 ```
 
-`stopObserver` cancels the observation and stops the CoAPthon client, so a later request needs a new connector. Discovery is a GET of `.well-known/core`.
+`stopObserver` sends a RST with the last notification's token and stops only that observation's client, so the main client keeps working. Discovery is a GET of `.well-known/core`.
 
 ## Getting started
 
@@ -638,7 +640,7 @@ What needs another process:
 | Nothing (unit tests, one module per process) | All of `tests/unit` except `test_DataIntegration`, which waits for files the GDA writes under `/tmp/gda-data`. That module stays in `PENDING_TESTS` |
 | Mosquitto on `localhost:1883` | The Lab 06 MQTT modules. They take about two and a half minutes because several sleeps last past the 60-second keep-alive |
 | `sense_emu_gui` | The nine emulator modules. Each scrolls the LED matrix, so each one takes tens of seconds |
-| The GDA's CoAP server | `test_CoapClientConnector`. Every case is still skipped. POST and DELETE against the GDA are expected to come back 4.05, because the GDA telemetry resource implements PUT only. OBSERVE needs the GDA to notify. None of these were run |
+| The GDA's CoAP server (`GatewayDeviceApp` with `enableCoapServer = True` on `127.0.0.1:5683`) | `test_CoapClientConnector`: all 10 tests pass in one process (about 30 seconds). Discovery, GET and PUT assert True; POST and DELETE come back 4.05 and assert False; the OBSERVE test starts, gets the first `ActuatorData`, then cancels |
 | Files from the GDA | `test_DataIntegration`, still listed in `PENDING_TESTS`. Not run |
 
 `MqttClientControlPacketTest` is the one that exchanges all 14 MQTT 3.1.1 control packet types. With the broker running, the `DeviceDataManager` MQTT test also connects to it.
@@ -691,7 +693,7 @@ The project structure, interfaces, configuration logic, constants, and test case
 
 **Upstream (kept as provided):** `BaseIotData`, `ConfigUtil`, `ConfigConst`, `SensorDataGenerator`, the `I*` interfaces, `ResourceNameEnum`, the test modules, the IDE files, and `embedded/`.
 
-**My work:** `cda/app`, `cda/system`, `cda/emulated`, `cda/sim` except `SensorDataGenerator`, `SensorData`, `ActuatorData`, `SystemPerformanceData`, `DataUtil`, `MqttClientConnector`, `CoapClientConnector`, `HandleActuatorEvent`, `test_MqttClientControlPacket`, the CI workflow, and small edits to `PiotConfig.props` plus two simulator tests and the skip annotations in `test_MqttClientConnector`.
+**My work:** `cda/app`, `cda/system`, `cda/emulated`, `cda/sim` except `SensorDataGenerator`, `SensorData`, `ActuatorData`, `SystemPerformanceData`, `DataUtil`, `MqttClientConnector`, `CoapClientConnector`, `HandleActuatorEvent`, `test_MqttClientControlPacket`, the CI workflow, and small edits to `PiotConfig.props` plus two simulator tests and the skip annotations in `test_MqttClientConnector`, and the assertions and docstrings in `test_CoapClientConnector`.
 
 Course and book resources:
 
