@@ -13,7 +13,6 @@
 import logging
 
 from programmingtheiot.cda.connection.CoapClientConnector import CoapClientConnector
-from programmingtheiot.cda.connection.CoapServerAdapter import CoapServerAdapter
 from programmingtheiot.cda.connection.MqttClientConnector import MqttClientConnector
 
 from programmingtheiot.cda.system.ActuatorAdapterManager import ActuatorAdapterManager
@@ -38,10 +37,8 @@ class DeviceDataManager(IDataMessageListener):
 	Core coordinator of the CDA. Creates the system performance, sensor,
 	and actuator managers, the MQTT client and the CoAP client (each with
 	this instance as its data message listener). Connects the MQTT client
-	and subscribes it to actuator commands on start, and starts the CoAP
-	server when enableCoapServer is true. Caches the latest data, pushes new sensor and
-	system performance readings to any registered CoAP resource handler, and
-	applies simple on-device analytics: when handleTempChangeOnDevice is
+	and subscribes it to actuator commands on start, caches the latest data,
+	and applies simple on-device analytics: when handleTempChangeOnDevice is
 	enabled, a temperature reading outside the configured HVAC trigger range
 	turns the HVAC on, otherwise it is turned off.
 
@@ -77,15 +74,13 @@ class DeviceDataManager(IDataMessageListener):
 
 		self.mqttClient         = None
 
-		self.enableCoapServer = \
-			self.configUtil.getBoolean( \
-				section = ConfigConst.CONSTRAINED_DEVICE, key = ConfigConst.ENABLE_COAP_SERVER_KEY)
-
 		self.enableCoapClient = \
 			self.configUtil.getBoolean( \
 				section = ConfigConst.CONSTRAINED_DEVICE, key = ConfigConst.ENABLE_COAP_CLIENT_KEY)
 
 		self.coapClient         = None
+
+		# the CoAP server runs on the GDA, so the CDA does not create one
 		self.coapServer         = None
 
 		self.actuatorResponseCache = {}
@@ -115,10 +110,6 @@ class DeviceDataManager(IDataMessageListener):
 			self.mqttClient = MqttClientConnector()
 			self.mqttClient.setDataMessageListener(self)
 			logging.info("MQTT client enabled")
-
-		if self.enableCoapServer:
-			self.coapServer = CoapServerAdapter(dataMsgListener = self)
-			logging.info("CoAP server enabled")
 
 		if self.enableCoapClient:
 			self.coapClient = CoapClientConnector(dataMsgListener = self)
@@ -230,8 +221,7 @@ class DeviceDataManager(IDataMessageListener):
 	def handleSensorMessage(self, data: SensorData = None) -> bool:
 		"""
 		This callback method will be invoked by the sensor manager that just processed
-		a new sensor reading. Caches the reading, runs local analytics on it, and
-		pushes it to the CoAP telemetry handler registered under the same name.
+		a new sensor reading. Caches the reading and runs local analytics on it.
 
 		@param data The incoming SensorData message.
 		@return bool True if processed; False if invalid.
@@ -242,12 +232,6 @@ class DeviceDataManager(IDataMessageListener):
 			self.sensorDataCache[data.getName()] = data
 			self._handleSensorDataAnalysis(data = data)
 
-			# the CoAP telemetry handler registered under this sensor name
-			listener = self.telemetryDataListeners.get(data.getName())
-
-			if listener:
-				listener.onSensorDataUpdate(data)
-
 			return True
 		else:
 			logging.warning("Incoming sensor data is invalid (null). Ignoring.")
@@ -256,8 +240,7 @@ class DeviceDataManager(IDataMessageListener):
 	def handleSystemPerformanceMessage(self, data: SystemPerformanceData = None) -> bool:
 		"""
 		This callback method will be invoked by the system performance manager that just
-		collected new CPU / memory utilization values. Caches the data and pushes
-		it to the CoAP system performance handler when one is registered.
+		collected new CPU / memory utilization values. Caches the data.
 
 		@param data The incoming SystemPerformanceData message.
 		@return bool True if processed; False if invalid.
@@ -266,9 +249,6 @@ class DeviceDataManager(IDataMessageListener):
 			logging.debug("Incoming system performance message received (from sys perf manager): " + str(data))
 
 			self.systemPerformanceDataCache[data.getName()] = data
-
-			if self.sysPerfDataListener:
-				self.sysPerfDataListener.onSystemPerformanceDataUpdate(data)
 
 			return True
 		else:
@@ -296,9 +276,9 @@ class DeviceDataManager(IDataMessageListener):
 
 	def startManager(self):
 		"""
-		Starts the system performance and sensor managers, connects the MQTT
-		client (if enabled) and subscribes it to the actuator command topic,
-		then starts the CoAP server when it is enabled.
+		Starts the system performance and sensor managers, then connects the
+		MQTT client (if enabled) and subscribes it to the actuator command
+		topic.
 		"""
 		logging.info("Starting DeviceDataManager...")
 
@@ -317,21 +297,15 @@ class DeviceDataManager(IDataMessageListener):
 			else:
 				logging.warning("Failed to connect MQTT client to broker.")
 
-		if self.coapServer:
-			self.coapServer.startServer()
-
 		logging.info("Started DeviceDataManager.")
 
 	def stopManager(self):
 		"""
-		Stops the CoAP server (if enabled), the system performance and sensor
-		managers, then unsubscribes the MQTT client (if enabled) from the
-		actuator command topic and disconnects it.
+		Stops the system performance and sensor managers, then unsubscribes
+		the MQTT client (if enabled) from the actuator command topic and
+		disconnects it.
 		"""
 		logging.info("Stopping DeviceDataManager...")
-
-		if self.coapServer:
-			self.coapServer.stopServer()
 
 		if self.sysPerfMgr:
 			self.sysPerfMgr.stopManager()
