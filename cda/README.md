@@ -475,7 +475,7 @@ The committed configuration leaves `enableCoapClient` false, so the CoAP branch 
 
 ### CoAP client (Lab 09)
 
-`CoapClientConnector` implements `IRequestResponseClient`. `DeviceDataManager` creates it when `enableCoapClient` is true and passes itself as the listener. GET, PUT, POST, DELETE, and discovery run on the caller's thread. OBSERVE keeps a callback so later notifications can arrive after `startObserver` returns.
+`CoapClientConnector` implements `IRequestResponseClient`. `DeviceDataManager` creates it when `enableCoapClient` is true and passes itself as the listener. GET, PUT, POST, DELETE, and discovery run on the caller's thread, and each returns True only for a 2.xx response, so the 4.05 the GDA sends for POST and DELETE gives False. Each OBSERVE runs on its own CoAPthon client, so its notifications can arrive after `startObserver` returns and never take the response meant for another request.
 
 ```mermaid
 ---
@@ -497,7 +497,10 @@ classDiagram
     class CoapClientConnector {
         -HelperClient coapClient
         -dict observeRequests
+        -dict observeClients
+        -dict observeTimers
         +setDataMessageListener(listener) bool
+        -_isSuccess(response) bool
     }
     class HandleActuatorEvent {
         +handleActuatorResponse(response) void
@@ -532,7 +535,7 @@ sequenceDiagram
     Cli->>DDM: handleActuatorCommandMessage
 ```
 
-`stopObserver` cancels the observation and stops the CoAPthon client, so a later request needs a new connector. Discovery is a GET of `.well-known/core`.
+`startObserver` waits up to 5 seconds for the GDA's first response and, when `ttl` is greater than 0, starts a timer that calls `stopObserver` after `ttl` seconds. `stopObserver` sends a RST with the last notification's token and stops only that observation's client, so the main client keeps working. PUT and POST payloads carry the `application/json` Content-Format option. Discovery is a GET of `.well-known/core`.
 
 ## Getting started
 

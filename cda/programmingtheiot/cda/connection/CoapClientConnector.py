@@ -23,6 +23,7 @@ without getting mixed up with the responses to other requests.
 
 import logging
 import socket
+import threading
 import traceback
 
 from coapthon import defines
@@ -59,7 +60,6 @@ class CoapClientConnector(IRequestResponseClient):
 		"""
 		self.config = ConfigUtil()
 		self.dataMsgListener = dataMsgListener
-		self.enableConfirmedMsgs = False
 		self.coapClient = None
 
 		# resource enum -> last observe response, so stopObserver can cancel it
@@ -68,13 +68,14 @@ class CoapClientConnector(IRequestResponseClient):
 		# resource enum -> the CoAPthon client that carries that observation
 		self.observeClients = {}
 
+		# resource enum -> the timer that ends the observation after its ttl
+		self.observeTimers = {}
+
 		self.host = self.config.getProperty( \
 			ConfigConst.COAP_GATEWAY_SERVICE, ConfigConst.HOST_KEY, ConfigConst.DEFAULT_HOST)
 
 		self.port = self.config.getInteger( \
 			ConfigConst.COAP_GATEWAY_SERVICE, ConfigConst.PORT_KEY, ConfigConst.DEFAULT_COAP_PORT)
-
-		self.includeDebugLogDetail = True
 
 		try:
 			tmpHost = socket.gethostbyname(self.host)
@@ -253,15 +254,17 @@ class CoapClientConnector(IRequestResponseClient):
 		The observation runs on its own CoAPthon client. CoAPthon's
 		callback thread reads every response that client receives, so
 		sharing the main client would let it swallow the response to a
-		later GET or PUT. ttl is part of the interface and is not sent;
-		the observation stays open until stopObserver() cancels it. A
-		second start for the same resource is ignored.
+		later GET or PUT. The method waits up to DEFAULT_TIMEOUT seconds
+		for the server's first response, so True means the server accepted
+		the observation. ttl isn't sent to the server; when it is greater
+		than 0, a timer calls stopObserver() after ttl seconds. A second
+		start for the same resource is ignored.
 
 		@param resource The resource enum to observe.
 		@param name Optional extra path segment.
-		@param ttl Unused. The observation runs until stopObserver().
-		@return bool True if the observe request was sent; False otherwise.
-		The first notification arrives later, on CoAPthon's thread.
+		@param ttl Seconds before the observation is stopped automatically.
+		0 or less keeps it open until stopObserver() is called.
+		@return bool True if the first response arrived in time; False otherwise.
 		"""
 		if not resource and not name:
 			logging.warning("Can't start OBSERVE - no path provided.")
@@ -293,6 +296,17 @@ class CoapClientConnector(IRequestResponseClient):
 			observeClient.observe( \
 				path = resourcePath, callback = observeActuatorCmdHandler.handleActuatorResponse, \
 				token = generate_random_token(2))
+
+			if not observeActuatorCmdHandler.firstResponse.wait(IRequestResponseClient.DEFAULT_TIMEOUT):
+				logging.warning("No response to OBSERVE on path: %s", resourcePath)
+				self._closeObserveClient(resource)
+				return False
+
+			if ttl and ttl > 0:
+				timer = threading.Timer(ttl, self.stopObserver, kwargs = {'resource': resource})
+				timer.daemon = True
+				self.observeTimers[resource] = timer
+				timer.start()
 
 			logging.info("Started OBSERVE on path: %s", resourcePath)
 			return True
@@ -331,6 +345,7 @@ class CoapClientConnector(IRequestResponseClient):
 
 		response = self.observeRequests.pop(resource, None)
 		observeClient = self.observeClients.pop(resource, None)
+		self._cancelObserveTimer(resource)
 
 		if not observeClient:
 			logging.warning("No client for observed resource %s.", resource)
@@ -360,12 +375,24 @@ class CoapClientConnector(IRequestResponseClient):
 		"""
 		self.observeRequests.pop(resource, None)
 		observeClient = self.observeClients.pop(resource, None)
+		self._cancelObserveTimer(resource)
 
 		if observeClient:
 			try:
 				observeClient.stop()
 			except Exception:
 				logging.warning("Failed to stop the observe client for resource %s.", resource)
+
+	def _cancelObserveTimer(self, resource: ResourceNameEnum = None):
+		"""
+		Cancels the ttl timer of an observation, if it has one.
+
+		@param resource The resource enum the observation was for.
+		"""
+		timer = self.observeTimers.pop(resource, None)
+
+		if timer and timer is not threading.current_thread():
+			timer.cancel()
 
 	def _isSuccess(self, response) -> bool:
 		"""
@@ -431,7 +458,8 @@ class CoapClientConnector(IRequestResponseClient):
 		Builds a CoAP request for one method.
 
 		Confirmable is the library default. enableCON False switches the
-		message to non-confirmable.
+		message to non-confirmable. A payload is marked as JSON with the
+		Content-Format option, since every payload this client sends is JSON.
 
 		@param code The CoAPthon method code, such as defines.Codes.GET.
 		@param resource The resource enum, or None.
@@ -455,6 +483,7 @@ class CoapClientConnector(IRequestResponseClient):
 
 		if payload is not None:
 			request.payload = payload
+			request.content_type = defines.Content_types["application/json"]
 
 		if not enableCON:
 			request.type = defines.Types["NON"]
@@ -580,6 +609,9 @@ class HandleActuatorEvent():
 		self.resource = resource
 		self.observeRequests = requests
 
+		# set once the server's first response arrives, so startObserver() can wait for it
+		self.firstResponse = threading.Event()
+
 		if not self.resource:
 			self.resource = ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE
 
@@ -593,8 +625,12 @@ class HandleActuatorEvent():
 		if response:
 			jsonData = response.payload
 
-			if self.observeRequests is not None:
+			# only while the observation is still registered, so a late
+			# notification can't bring back one that was already stopped
+			if self.observeRequests is not None and self.resource in self.observeRequests:
 				self.observeRequests[self.resource] = response
+
+			self.firstResponse.set()
 
 			logging.info("Received actuator command response to resource %s -> %s", self.resource, jsonData)
 
