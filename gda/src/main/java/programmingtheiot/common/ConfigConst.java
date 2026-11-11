@@ -271,6 +271,13 @@ public class ConfigConst
 	public static final String DEFAULT_QOS_KEY      = "defaultQos";
 	public static final String ENABLE_CON_MSGS_KEY  = "enableConfirmedMsgs";
 	
+	// Lab Module 10: local humidity actuation. Values live in PiotConfig.props.
+	public static final String HANDLE_HUMIDITY_CHANGE_ON_DEVICE_KEY = "handleHumidityChangeOnDevice";
+	public static final String HUMIDITY_MAX_TIME_PAST_THRESHOLD_KEY = "humidityMaxTimePastThreshold";
+	public static final String NOMINAL_HUMIDITY_SETTING_KEY         = "nominalHumiditySetting";
+	public static final String TRIGGER_HUMIDIFIER_FLOOR_KEY         = "triggerHumidifierFloor";
+	public static final String TRIGGER_HUMIDIFIER_CEILING_KEY       = "triggerHumidifierCeiling";
+	
 	public static final String IMAGE_PREPROCESS_PATH_KEY = "imgPreprocessPath";
 	
 	public static final String SMTP_PROP_HOST_KEY       = "mail.smtp.host";

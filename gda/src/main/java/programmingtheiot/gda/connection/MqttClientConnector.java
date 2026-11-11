@@ -11,11 +11,22 @@
 
 package programmingtheiot.gda.connection;
 
+import java.io.File;
 import java.nio.charset.StandardCharsets;
+import java.util.Properties;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import javax.net.ssl.SSLSocketFactory;
+
+import org.eclipse.paho.client.mqttv3.IMqttActionListener;
 import org.eclipse.paho.client.mqttv3.IMqttDeliveryToken;
+import org.eclipse.paho.client.mqttv3.IMqttMessageListener;
+import org.eclipse.paho.client.mqttv3.IMqttToken;
+import org.eclipse.paho.client.mqttv3.MqttAsyncClient;
 import org.eclipse.paho.client.mqttv3.MqttCallbackExtended;
 import org.eclipse.paho.client.mqttv3.MqttClient;
 import org.eclipse.paho.client.mqttv3.MqttConnectOptions;
@@ -27,6 +38,11 @@ import programmingtheiot.common.ConfigConst;
 import programmingtheiot.common.ConfigUtil;
 import programmingtheiot.common.IDataMessageListener;
 import programmingtheiot.common.ResourceNameEnum;
+import programmingtheiot.common.SimpleCertManagementUtil;
+import programmingtheiot.data.ActuatorData;
+import programmingtheiot.data.DataUtil;
+import programmingtheiot.data.SensorData;
+import programmingtheiot.data.SystemPerformanceData;
 
 /**
  * This class is a wrapper around the Eclipse Paho MQTT client,
@@ -35,8 +51,17 @@ import programmingtheiot.common.ResourceNameEnum;
  * <p>
  * It also implements {@link MqttCallbackExtended}, so the Paho client
  * calls back into it when the connection completes or is lost, when a
- * message is delivered and when a message arrives. Only the synchronous
- * {@link MqttClient} is used for now.
+ * message is delivered and when a message arrives.
+ * <p>
+ * The constructor chooses the synchronous {@link MqttClient} or the
+ * asynchronous {@link MqttAsyncClient}. Incoming CDA messages are handled
+ * by a listener per topic. Those listeners hand the payload to a single
+ * background thread before calling {@link IDataMessageListener}. The
+ * synchronous client's {@code publish} waits until Paho's callback thread
+ * records the delivery, so publishing from that thread deadlocks the
+ * client. TLS is used when the configuration section sets
+ * {@code enableCrypt}; the certificate file is loaded and is not stored
+ * in this repository.
  *
  */
 public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
@@ -49,11 +74,34 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 	// params
 
 	private boolean useAsyncClient = false;
+	
+	// used by Lab Module 11 to load the cloud section instead of the local broker
+	private boolean useCloudGatewayConfig = false;
+	
+	private String  pemFileName = null;
+	private boolean enableEncryption = false;
+	private boolean useCleanSession = false;
+	private boolean enableAutoReconnect = true;
 
-	private MqttClient           mqttClient = null;
+	private MqttAsyncClient      mqttAsyncClient = null;
+	private MqttClient           mqttSyncClient = null;
+	private IMqttActionListener  asyncActionListener = new AsyncActionListener();
 	private MqttConnectOptions   connOpts = null;
 	private MemoryPersistence    persistence = null;
 	private IDataMessageListener dataMsgListener = null;
+	
+	// One thread, in order, so a listener can publish without blocking Paho.
+	private final ExecutorService callbackExecutor =
+		Executors.newSingleThreadExecutor(new ThreadFactory()
+		{
+			@Override
+			public Thread newThread(Runnable runnable)
+			{
+				Thread thread = new Thread(runnable, "MqttCallbackExecutor");
+				thread.setDaemon(true);
+				return thread;
+			}
+		});
 
 	private String  clientID = null;
 	private String  brokerAddr = null;
@@ -66,16 +114,32 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 	// constructors
 
 	/**
-	 * Default. Reads the broker host, port and keep-alive from the
-	 * Mqtt.GatewayService section of the config file, and sets up the
-	 * client ID and connection options. It does not connect – see
-	 * {@link #connectClient()}.
-	 *
+	 * Default. Reads {@code useAsyncClient} from {@code [Mqtt.GatewayService]}
+	 * and passes it to {@link #MqttClientConnector(boolean)}. It does not
+	 * connect. See {@link #connectClient()}.
 	 */
 	public MqttClientConnector()
 	{
+		// The config flag is optional. Tests that must wait on the synchronous
+		// client call MqttClientConnector(false) instead.
+		this(ConfigUtil.getInstance().getBoolean(
+			ConfigConst.MQTT_GATEWAY_SERVICE, ConfigConst.USE_ASYNC_CLIENT_KEY));
+	}
+	
+	/**
+	 * Chooses the synchronous or asynchronous Paho client. The argument is
+	 * used as given; the config file's {@code useAsyncClient} is not read
+	 * again. The broker settings still come from {@code [Mqtt.GatewayService]}.
+	 * 
+	 * @param useAsyncClient True to create an {@link MqttAsyncClient}.
+	 */
+	public MqttClientConnector(boolean useAsyncClient)
+	{
 		super();
-
+		
+		this.useAsyncClient = useAsyncClient;
+		this.useCloudGatewayConfig = false;
+		
 		initClientParameters(ConfigConst.MQTT_GATEWAY_SERVICE);
 	}
 
@@ -94,17 +158,43 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 	public boolean connectClient()
 	{
 		try {
-			if (this.mqttClient == null) {
-				this.mqttClient = new MqttClient(this.brokerAddr, this.clientID, this.persistence);
-				this.mqttClient.setCallback(this);
+			// created here, not in the constructor, so setClientID() still works
+			if (this.mqttAsyncClient == null && this.mqttSyncClient == null) {
+				if (this.useAsyncClient) {
+					this.mqttAsyncClient = new MqttAsyncClient(this.brokerAddr, this.clientID, this.persistence);
+					this.mqttAsyncClient.setCallback(this);
+				} else {
+					this.mqttSyncClient = new MqttClient(this.brokerAddr, this.clientID, this.persistence);
+					this.mqttSyncClient.setCallback(this);
+				}
 			}
 
-			if (! this.mqttClient.isConnected()) {
-				_Logger.info("MQTT client connecting to broker: " + this.brokerAddr);
-				this.mqttClient.connect(this.connOpts);
-				return true;
+			if (this.useAsyncClient) {
+				if (! this.mqttAsyncClient.isConnected()) {
+					_Logger.info("MQTT async client connecting to broker: " + this.brokerAddr);
+					
+					this.mqttAsyncClient.connect(this.connOpts, null, this.asyncActionListener);
+					
+					// true means the connect was accepted for processing, not that it finished
+					return true;
+				} else {
+					_Logger.warning("MQTT async client already connected to broker: " + this.brokerAddr);
+				}
 			} else {
-				_Logger.warning("MQTT client already connected to broker: " + this.brokerAddr);
+				if (! this.mqttSyncClient.isConnected()) {
+					_Logger.info("MQTT sync client connecting to broker: " + this.brokerAddr);
+					
+					this.mqttSyncClient.connect(this.connOpts);
+					
+					// connectComplete runs on Paho's callback thread. A blocking
+					// subscribe there deadlocks the synchronous client, so the
+					// first subscription is done here, after connect() returns.
+					subscribeToEdgeTopics();
+					
+					return true;
+				} else {
+					_Logger.warning("MQTT sync client already connected to broker: " + this.brokerAddr);
+				}
 			}
 		} catch (MqttException e) {
 			_Logger.log(Level.SEVERE, "Failed to connect MQTT client to broker: " + this.brokerAddr, e);
@@ -124,14 +214,28 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 	public boolean disconnectClient()
 	{
 		try {
-			if (this.mqttClient != null) {
-				if (this.mqttClient.isConnected()) {
-					_Logger.info("Disconnecting MQTT client from broker: " + this.brokerAddr);
-					this.mqttClient.disconnect();
+			if (this.useAsyncClient && this.mqttAsyncClient != null) {
+				if (this.mqttAsyncClient.isConnected()) {
+					_Logger.info("MQTT async client disconnecting from broker: " + this.brokerAddr);
+					
+					this.mqttAsyncClient.disconnect(null, this.asyncActionListener);
+					
 					return true;
 				} else {
-					_Logger.warning("MQTT client not connected to broker: " + this.brokerAddr);
+					_Logger.warning("MQTT async client already disconnected from broker: " + this.brokerAddr);
 				}
+			} else if (! this.useAsyncClient && this.mqttSyncClient != null) {
+				if (this.mqttSyncClient.isConnected()) {
+					_Logger.info("MQTT sync client disconnecting from broker: " + this.brokerAddr);
+					
+					this.mqttSyncClient.disconnect();
+					
+					return true;
+				} else {
+					_Logger.warning("MQTT sync client already disconnected from broker: " + this.brokerAddr);
+				}
+			} else {
+				_Logger.warning("MQTT client not yet initialized. Ignoring disconnect.");
 			}
 		} catch (Exception e) {
 			_Logger.log(Level.SEVERE, "Failed to disconnect MQTT client from broker: " + this.brokerAddr, e);
@@ -147,8 +251,11 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 	 */
 	public boolean isConnected()
 	{
-		// NOTE: only valid for the synchronous MqttClient
-		return (this.mqttClient != null && this.mqttClient.isConnected());
+		if (this.useAsyncClient) {
+			return (this.mqttAsyncClient != null && this.mqttAsyncClient.isConnected());
+		}
+		
+		return (this.mqttSyncClient != null && this.mqttSyncClient.isConnected());
 	}
 
 	/**
@@ -176,24 +283,8 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 			return false;
 		}
 
-		if (qos < 0 || qos > 2) {
-			qos = ConfigConst.DEFAULT_QOS;
-		}
-
-		try {
-			// UTF-8 matches the CDA's decoding
-			byte[] payload = msg.getBytes(StandardCharsets.UTF_8);
-			MqttMessage mqttMsg = new MqttMessage(payload);
-			mqttMsg.setQos(qos);
-
-			this.mqttClient.publish(topicName.getResourceName(), mqttMsg);
-
-			return true;
-		} catch (Exception e) {
-			_Logger.log(Level.SEVERE, "Failed to publish message to topic: " + topicName, e);
-		}
-
-		return false;
+		// UTF-8 matches the CDA's decoding
+		return publishMessage(topicName.getResourceName(), msg.getBytes(StandardCharsets.UTF_8), qos);
 	}
 
 	/**
@@ -212,20 +303,7 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 			return false;
 		}
 
-		if (qos < 0 || qos > 2) {
-			qos = ConfigConst.DEFAULT_QOS;
-		}
-
-		try {
-			this.mqttClient.subscribe(topicName.getResourceName(), qos);
-			_Logger.info("Successfully subscribed to topic: " + topicName.getResourceName());
-
-			return true;
-		} catch (Exception e) {
-			_Logger.log(Level.SEVERE, "Failed to subscribe to topic: " + topicName, e);
-		}
-
-		return false;
+		return subscribeToTopic(topicName.getResourceName(), qos, null);
 	}
 
 	/**
@@ -243,16 +321,7 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 			return false;
 		}
 
-		try {
-			this.mqttClient.unsubscribe(topicName.getResourceName());
-			_Logger.info("Successfully unsubscribed from topic: " + topicName.getResourceName());
-
-			return true;
-		} catch (Exception e) {
-			_Logger.log(Level.SEVERE, "Failed to unsubscribe from topic: " + topicName, e);
-		}
-
-		return false;
+		return unsubscribeFromTopic(topicName.getResourceName());
 	}
 
 	/**
@@ -314,8 +383,8 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 			return false;
 		}
 
-		// the client ID is applied when connectClient() creates the MqttClient
-		if (this.mqttClient != null) {
+		// the client ID is applied when connectClient() creates the Paho client
+		if (this.mqttAsyncClient != null || this.mqttSyncClient != null) {
 			_Logger.warning("MQTT client already created. Cannot change client ID to: " + clientID);
 			return false;
 		}
@@ -338,6 +407,18 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 	public void connectComplete(boolean reconnect, String serverURI)
 	{
 		_Logger.info("MQTT connection successful (is reconnect = " + reconnect + "). Broker: " + serverURI);
+		
+		// The synchronous client's first connection subscribes in connectClient(),
+		// after connect() returns. A reconnect, and every async connection, is
+		// subscribed here. The async subscribe does not block. A sync reconnect
+		// must leave this callback thread or the SUBACK can never be processed.
+		if (this.useAsyncClient) {
+			subscribeToEdgeTopics();
+		} else if (reconnect) {
+			Thread resubscribe = new Thread(this::subscribeToEdgeTopics, "mqtt-resubscribe");
+			resubscribe.setDaemon(true);
+			resubscribe.start();
+		}
 	}
 
 	/**
@@ -365,8 +446,9 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 	}
 
 	/**
-	 * Called when a message arrives on a subscribed topic. For now it only
-	 * logs the topic; Lab Module 10 passes the message on to the listener.
+	 * Called when a message arrives and no per-topic listener claimed it.
+	 * The CDA sensor, system performance, and actuator response topics are
+	 * handled by their own listeners, registered in {@link #subscribeToEdgeTopics()}.
 	 *
 	 * @param topic The topic on which the message was received.
 	 * @param msg The message that was received.
@@ -376,7 +458,6 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 	@Override
 	public void messageArrived(String topic, MqttMessage msg) throws Exception
 	{
-		// TODO: pass the message on to dataMsgListener in Lab Module 10
 		_Logger.info("MQTT message arrived on topic: '" + topic + "'");
 	}
 
@@ -404,10 +485,11 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 		this.brokerKeepAlive =
 			configUtil.getInteger(
 				configSectionName, ConfigConst.KEEP_ALIVE_KEY, ConfigConst.DEFAULT_KEEP_ALIVE);
-
-		// read now, but only the synchronous MqttClient is used until Lab Module 10
-		this.useAsyncClient =
-			configUtil.getBoolean(configSectionName, ConfigConst.USE_ASYNC_CLIENT_KEY);
+		
+		this.enableEncryption =
+			configUtil.getBoolean(configSectionName, ConfigConst.ENABLE_CRYPT_KEY);
+		this.pemFileName =
+			configUtil.getProperty(configSectionName, ConfigConst.CERT_FILE_KEY);
 
 		// a test client running alongside the GDA can override this with setClientID()
 		this.clientID =
@@ -422,14 +504,23 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 		this.connOpts = new MqttConnectOptions();
 
 		this.connOpts.setKeepAliveInterval(this.brokerKeepAlive);
+		
+		// a persistent session lets the broker keep this client's subscriptions
+		this.connOpts.setCleanSession(this.useCleanSession);
+		this.connOpts.setAutomaticReconnect(this.enableAutoReconnect);
+		
+		if (this.enableEncryption) {
+			initSecureConnectionParameters(configSectionName);
+		}
+		
+		if (configUtil.hasProperty(configSectionName, ConfigConst.CRED_FILE_KEY)) {
+			initCredentialConnectionParameters(configSectionName);
+		}
 
-		// with a stable client ID, a persistent session lets the broker keep
-		// this client's subscriptions across a reconnect
-		this.connOpts.setCleanSession(false);
-		this.connOpts.setAutomaticReconnect(true);
-
-		// java.net.URL has no handler for "tcp", so build the address by hand
+		// java.net.URL has no handler for "tcp" or "ssl", so build the address by hand
 		this.brokerAddr = this.protocol + "://" + this.host + ":" + this.port;
+		
+		_Logger.info("Using URL for broker conn: " + this.brokerAddr);
 	}
 
 	/**
@@ -440,7 +531,25 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 	 */
 	private void initCredentialConnectionParameters(String configSectionName)
 	{
-		// TODO: implement this
+		ConfigUtil configUtil = ConfigUtil.getInstance();
+		
+		try {
+			_Logger.info("Checking if credentials file exists and is loadable...");
+			
+			Properties props = configUtil.getCredentials(configSectionName);
+			
+			if (props != null) {
+				this.connOpts.setUserName(props.getProperty(ConfigConst.USER_NAME_TOKEN_KEY, ""));
+				this.connOpts.setPassword(
+					props.getProperty(ConfigConst.USER_AUTH_TOKEN_KEY, "").toCharArray());
+				
+				_Logger.info("Credentials now set.");
+			} else {
+				_Logger.warning("No credentials are set.");
+			}
+		} catch (Exception e) {
+			_Logger.log(Level.WARNING, "Credential file non-existent. Disabling auth requirement.", e);
+		}
 	}
 
 	/**
@@ -451,6 +560,450 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 	 */
 	private void initSecureConnectionParameters(String configSectionName)
 	{
-		// TODO: implement this
+		ConfigUtil configUtil = ConfigUtil.getInstance();
+		
+		try {
+			_Logger.info("Configuring TLS...");
+			
+			if (this.pemFileName != null) {
+				File file = new File(this.pemFileName);
+				
+				if (file.exists()) {
+					_Logger.info("PEM file valid. Using secure connection: " + this.pemFileName);
+				} else {
+					this.enableEncryption = false;
+					
+					_Logger.log(
+						Level.WARNING,
+						"PEM file invalid. Using insecure connection: " + this.pemFileName,
+						new Exception());
+					
+					return;
+				}
+			}
+			
+			SSLSocketFactory sslFactory =
+				SimpleCertManagementUtil.getInstance().loadCertificate(this.pemFileName);
+			
+			this.connOpts.setSocketFactory(sslFactory);
+			
+			this.port =
+				configUtil.getInteger(
+					configSectionName, ConfigConst.SECURE_PORT_KEY, ConfigConst.DEFAULT_MQTT_SECURE_PORT);
+			
+			this.protocol = ConfigConst.DEFAULT_MQTT_SECURE_PROTOCOL;
+			
+			_Logger.info("TLS enabled.");
+		} catch (Exception e) {
+			_Logger.log(
+				Level.SEVERE,
+				"Failed to initialize secure MQTT connection. Using insecure connection.",
+				e);
+			
+			this.enableEncryption = false;
+		}
 	}
+	
+	/**
+	 * Subscribes to the three CDA topics the GDA acts on. Skipped for a
+	 * client that was built for the cloud section: that client must not
+	 * subscribe to local CDA topics on the cloud broker.
+	 */
+	private void subscribeToEdgeTopics()
+	{
+		if (this.useCloudGatewayConfig) {
+			return;
+		}
+		
+		int qos =
+			ConfigUtil.getInstance().getInteger(
+				ConfigConst.MQTT_GATEWAY_SERVICE, ConfigConst.DEFAULT_QOS_KEY, ConfigConst.DEFAULT_QOS);
+		
+		this.subscribeToTopic(
+			ResourceNameEnum.CDA_ACTUATOR_RESPONSE_RESOURCE.getResourceName(),
+			qos,
+			new ActuatorResponseMessageListener(
+				ResourceNameEnum.CDA_ACTUATOR_RESPONSE_RESOURCE, this.dataMsgListener));
+		
+		this.subscribeToTopic(
+			ResourceNameEnum.CDA_SENSOR_MSG_RESOURCE.getResourceName(),
+			qos,
+			new SensorDataMessageListener(
+				ResourceNameEnum.CDA_SENSOR_MSG_RESOURCE, this.dataMsgListener));
+		
+		this.subscribeToTopic(
+			ResourceNameEnum.CDA_SYSTEM_PERF_MSG_RESOURCE.getResourceName(),
+			qos,
+			new SystemPerformanceDataMessageListener(
+				ResourceNameEnum.CDA_SYSTEM_PERF_MSG_RESOURCE, this.dataMsgListener));
+	}
+	
+	/**
+	 * Publishes raw bytes. {@link CloudClientConnector} calls this so it
+	 * can use a cloud-specific topic name.
+	 * 
+	 * @param topicName The topic.
+	 * @param payload The bytes to publish.
+	 * @param qos The quality of service, 0 to 2.
+	 * @return True when the publish call was accepted.
+	 */
+	protected boolean publishMessage(String topicName, byte[] payload, int qos)
+	{
+		if (topicName == null || topicName.length() == 0) {
+			_Logger.warning("Resource is null or empty. Unable to publish message: " + this.brokerAddr);
+			return false;
+		}
+		
+		if (payload == null || payload.length == 0) {
+			_Logger.warning("Message is null or empty. Unable to publish message: " + this.brokerAddr);
+			return false;
+		}
+		
+		if (qos < 0 || qos > 2) {
+			_Logger.warning("Invalid QoS. Using default. QoS requested: " + qos);
+			qos = ConfigConst.DEFAULT_QOS;
+		}
+		
+		try {
+			MqttMessage mqttMsg = new MqttMessage();
+			mqttMsg.setQos(qos);
+			mqttMsg.setPayload(payload);
+			
+			if (this.useAsyncClient) {
+				this.mqttAsyncClient.publish(topicName, mqttMsg, null, this.asyncActionListener);
+			} else {
+				this.mqttSyncClient.publish(topicName, mqttMsg);
+			}
+			
+			return true;
+		} catch (Exception e) {
+			_Logger.log(Level.SEVERE, "Failed to publish message to topic: " + topicName, e);
+		}
+		
+		return false;
+	}
+	
+	/**
+	 * Subscribes to a raw topic name. {@code listener} may be null, in
+	 * which case {@link #messageArrived(String, MqttMessage)} is the callback.
+	 * 
+	 * @param topicName The topic.
+	 * @param qos The quality of service, 0 to 2.
+	 * @param listener Optional per-topic callback.
+	 * @return True when the subscribe call was accepted.
+	 */
+	protected boolean subscribeToTopic(String topicName, int qos, IMqttMessageListener listener)
+	{
+		if (topicName == null) {
+			_Logger.warning("Resource is null. Unable to subscribe to topic: " + this.brokerAddr);
+			return false;
+		}
+		
+		if (qos < 0 || qos > 2) {
+			_Logger.warning("Invalid QoS. Using default. QoS requested: " + qos);
+			qos = ConfigConst.DEFAULT_QOS;
+		}
+		
+		try {
+			if (listener != null) {
+				if (this.useAsyncClient) {
+					this.mqttAsyncClient.subscribe(topicName, qos, null, this.asyncActionListener, listener);
+				} else {
+					this.mqttSyncClient.subscribe(topicName, qos, listener);
+				}
+				
+				_Logger.info("Successfully subscribed to topic with listener: " + topicName);
+			} else {
+				if (this.useAsyncClient) {
+					this.mqttAsyncClient.subscribe(topicName, qos, null, this.asyncActionListener);
+				} else {
+					this.mqttSyncClient.subscribe(topicName, qos);
+				}
+				
+				_Logger.info("Successfully subscribed to topic: " + topicName);
+			}
+			
+			return true;
+		} catch (Exception e) {
+			_Logger.log(Level.SEVERE, "Failed to subscribe to topic: " + topicName, e);
+		}
+		
+		return false;
+	}
+	
+	/**
+	 * Unsubscribes from a raw topic name.
+	 * 
+	 * @param topicName The topic.
+	 * @return True when the unsubscribe call was accepted.
+	 */
+	protected boolean unsubscribeFromTopic(String topicName)
+	{
+		if (topicName == null) {
+			_Logger.warning("Resource is null. Unable to unsubscribe from topic: " + this.brokerAddr);
+			return false;
+		}
+		
+		try {
+			if (this.useAsyncClient) {
+				this.mqttAsyncClient.unsubscribe(topicName, null, this.asyncActionListener);
+			} else {
+				this.mqttSyncClient.unsubscribe(topicName);
+			}
+			
+			_Logger.info("Successfully unsubscribed from topic: " + topicName);
+			
+			return true;
+		} catch (Exception e) {
+			_Logger.log(Level.SEVERE, "Failed to unsubscribe from topic: " + topicName, e);
+		}
+		
+		return false;
+	}
+	
+	private String getMqttTokenAsString(IMqttToken token)
+	{
+		if (token == null) {
+			return "null token";
+		}
+		
+		String[] topics = token.getTopics();
+		
+		return "msgId=" + token.getMessageId() +
+			", topics=" + (topics == null ? "none" : String.join(",", topics));
+	}
+	
+	/**
+	 * Logs the result of an asynchronous connect, publish, subscribe,
+	 * unsubscribe, or disconnect. The async calls return before the broker
+	 * answers, so this is where a failure shows up.
+	 */
+	private class AsyncActionListener implements IMqttActionListener
+	{
+		/**
+		 * Logs a successful async action.
+		 * 
+		 * @param asyncActionToken The token for the completed action.
+		 */
+		@Override
+		public void onSuccess(IMqttToken asyncActionToken)
+		{
+			_Logger.fine("MQTT async action succeeded: " + getMqttTokenAsString(asyncActionToken));
+		}
+		
+		/**
+		 * Logs a failed async action.
+		 * 
+		 * @param asyncActionToken The token for the failed action.
+		 * @param t The cause.
+		 */
+		@Override
+		public void onFailure(IMqttToken asyncActionToken, Throwable t)
+		{
+			_Logger.log(
+				Level.SEVERE,
+				"MQTT async action failed: " + getMqttTokenAsString(asyncActionToken),
+				t);
+		}
+	}
+	
+	/**
+	 * Converts an actuator-response payload and passes it to the listener.
+	 */
+	private class ActuatorResponseMessageListener implements IMqttMessageListener
+	{
+		private ResourceNameEnum resource = null;
+		private IDataMessageListener dataMsgListener = null;
+		
+		/**
+		 * @param resource The topic this listener is registered on.
+		 * @param dataMsgListener The listener that receives the converted data.
+		 */
+		ActuatorResponseMessageListener(ResourceNameEnum resource, IDataMessageListener dataMsgListener)
+		{
+			this.resource = resource;
+			this.dataMsgListener = dataMsgListener;
+		}
+		
+		/**
+		 * Converts the payload to {@link ActuatorData} and forwards it.
+		 * 
+		 * @param topic The topic the message arrived on.
+		 * @param message The MQTT message.
+		 */
+		@Override
+		public void messageArrived(String topic, MqttMessage message) throws Exception
+		{
+			final byte[] payload = copyPayload(message);
+			
+			// Leave Paho's callback thread before any listener work. That work
+			// may publish, and a synchronous publish waits on this same thread.
+			dispatchFromCallback(new Runnable()
+			{
+				@Override
+				public void run()
+				{
+					try {
+						ActuatorData actuatorData =
+							DataUtil.getInstance().jsonToActuatorData(
+								new String(payload, StandardCharsets.UTF_8));
+						
+						_Logger.info("Received ActuatorData response: " + actuatorData.getValue());
+						
+						if (dataMsgListener != null) {
+							dataMsgListener.handleActuatorCommandResponse(resource, actuatorData);
+						}
+					} catch (Exception e) {
+						_Logger.warning("Failed to convert message payload to ActuatorData.");
+					}
+				}
+			});
+		}
+	}
+	
+	/**
+	 * Converts a sensor payload and passes it to the listener.
+	 */
+	private class SensorDataMessageListener implements IMqttMessageListener
+	{
+		private ResourceNameEnum resource = null;
+		private IDataMessageListener dataMsgListener = null;
+		
+		/**
+		 * @param resource The topic this listener is registered on.
+		 * @param dataMsgListener The listener that receives the converted data.
+		 */
+		SensorDataMessageListener(ResourceNameEnum resource, IDataMessageListener dataMsgListener)
+		{
+			this.resource = resource;
+			this.dataMsgListener = dataMsgListener;
+		}
+		
+		/**
+		 * Converts the payload to {@link SensorData} and forwards it.
+		 * 
+		 * @param topic The topic the message arrived on.
+		 * @param message The MQTT message.
+		 */
+		@Override
+		public void messageArrived(String topic, MqttMessage message) throws Exception
+		{
+			final byte[] payload = copyPayload(message);
+			
+			dispatchFromCallback(new Runnable()
+			{
+				@Override
+				public void run()
+				{
+					try {
+						SensorData sensorData =
+							DataUtil.getInstance().jsonToSensorData(
+								new String(payload, StandardCharsets.UTF_8));
+						
+						_Logger.info("Received SensorData: " + sensorData.getName() + " = " + sensorData.getValue());
+						
+						if (dataMsgListener != null) {
+							dataMsgListener.handleSensorMessage(resource, sensorData);
+						}
+					} catch (Exception e) {
+						_Logger.warning("Failed to convert message payload to SensorData.");
+					}
+				}
+			});
+		}
+	}
+	
+	/**
+	 * Converts a system-performance payload and passes it to the listener.
+	 */
+	private class SystemPerformanceDataMessageListener implements IMqttMessageListener
+	{
+		private ResourceNameEnum resource = null;
+		private IDataMessageListener dataMsgListener = null;
+		
+		/**
+		 * @param resource The topic this listener is registered on.
+		 * @param dataMsgListener The listener that receives the converted data.
+		 */
+		SystemPerformanceDataMessageListener(ResourceNameEnum resource, IDataMessageListener dataMsgListener)
+		{
+			this.resource = resource;
+			this.dataMsgListener = dataMsgListener;
+		}
+		
+		/**
+		 * Converts the payload to {@link SystemPerformanceData} and forwards it.
+		 * 
+		 * @param topic The topic the message arrived on.
+		 * @param message The MQTT message.
+		 */
+		@Override
+		public void messageArrived(String topic, MqttMessage message) throws Exception
+		{
+			final byte[] payload = copyPayload(message);
+			
+			dispatchFromCallback(new Runnable()
+			{
+				@Override
+				public void run()
+				{
+					try {
+						SystemPerformanceData data =
+							DataUtil.getInstance().jsonToSystemPerformanceData(
+								new String(payload, StandardCharsets.UTF_8));
+						
+						_Logger.info(
+							"Received SystemPerformanceData: cpu=" + data.getCpuUtilization() +
+							", mem=" + data.getMemoryUtilization());
+						
+						if (dataMsgListener != null) {
+							dataMsgListener.handleSystemPerformanceMessage(resource, data);
+						}
+					} catch (Exception e) {
+						_Logger.warning("Failed to convert message payload to SystemPerformanceData.");
+					}
+				}
+			});
+		}
+	}
+	
+	/**
+	 * Copies the payload before returning from Paho's callback. The library
+	 * may reuse the array after {@code messageArrived} returns.
+	 * 
+	 * @param message The message Paho just delivered.
+	 * @return A private copy of the payload, or an empty array.
+	 */
+	private static byte[] copyPayload(MqttMessage message)
+	{
+		if (message == null || message.getPayload() == null) {
+			return new byte[0];
+		}
+		
+		return message.getPayload().clone();
+	}
+	
+	/**
+	 * Runs {@code task} on {@link #callbackExecutor}, not on Paho's callback
+	 * thread. Used for every per-topic listener, including the async client,
+	 * so a listener that publishes cannot stall delivery of the PUBACK.
+	 * 
+	 * @param task The parse-and-forward work for one incoming message.
+	 */
+	private void dispatchFromCallback(Runnable task)
+	{
+		this.callbackExecutor.execute(new Runnable()
+		{
+			@Override
+			public void run()
+			{
+				try {
+					task.run();
+				} catch (Exception e) {
+					_Logger.log(Level.WARNING, "MQTT callback task failed.", e);
+				}
+			}
+		});
+	}
+	
 }

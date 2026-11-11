@@ -79,6 +79,15 @@ enableCloudClient       = False
 enableSmtpClient        = False
 enablePersistenceClient = False
 enableSystemPerformance = True
+
+# Lab Module 10: turn the humidifier on or off when the CDA's humidity
+# stays outside the floor/ceiling for humidityMaxTimePastThreshold seconds.
+handleHumidityChangeOnDevice = True
+humidityMaxTimePastThreshold = 300
+nominalHumiditySetting       = 40.0
+triggerHumidifierFloor       = 30.0
+triggerHumidifierCeiling     = 50.0
+
 testGdaDataPath         = /tmp/gda-data
 testCdaDataPath         = /tmp/cda-data
 testEmptyApp            = False
