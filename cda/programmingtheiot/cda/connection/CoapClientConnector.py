@@ -16,8 +16,9 @@ CoAP client for the CDA, built on the synchronous CoAPthon3 library.
 The client talks to the host and port in the Coap.GatewayService section,
 which is the GDA's CoAP server when the GDA is the server. GET, PUT, POST,
 DELETE and discovery are sent on the caller's thread and the matching
-handler runs before the method returns. OBSERVE keeps a callback so later
-notifications can arrive after startObserver() returns.
+handler runs before the method returns. Each OBSERVE gets its own CoAPthon
+client, so later notifications can arrive after startObserver() returns
+without getting mixed up with the responses to other requests.
 """
 
 import logging
@@ -64,6 +65,9 @@ class CoapClientConnector(IRequestResponseClient):
 		# resource enum -> last observe response, so stopObserver can cancel it
 		self.observeRequests = {}
 
+		# resource enum -> the CoAPthon client that carries that observation
+		self.observeClients = {}
+
 		self.host = self.config.getProperty( \
 			ConfigConst.COAP_GATEWAY_SERVICE, ConfigConst.HOST_KEY, ConfigConst.DEFAULT_HOST)
 
@@ -98,7 +102,7 @@ class CoapClientConnector(IRequestResponseClient):
 		keeps the process from exiting, so the handler is called directly.
 
 		@param timeout Seconds to wait for the response.
-		@return bool True if a response arrived; False otherwise.
+		@return bool True if a 2.xx response arrived; False on an error code or a timeout.
 		"""
 		logging.info("Discovering remote resources...")
 
@@ -114,17 +118,20 @@ class CoapClientConnector(IRequestResponseClient):
 		response = self.coapClient.send_request(request = request, timeout = timeout)
 		self._onDiscoveryResponse(response)
 
-		return response is not None
+		return self._isSuccess(response)
 
 	def sendDeleteRequest(self, resource: ResourceNameEnum = None, name: str = None, enableCON: bool = False, timeout: int = IRequestResponseClient.DEFAULT_TIMEOUT) -> bool:
 		"""
 		Sends a DELETE to the resource path.
 
+		The GDA's telemetry resource answers DELETE with 4.05 (Method Not
+		Allowed), so this method returns False against the GDA.
+
 		@param resource The resource enum containing the resource path.
 		@param name Optional extra path segment.
 		@param enableCON True for a confirmable message; False for non-confirmable.
 		@param timeout Seconds to wait for the response.
-		@return bool True if a response arrived; False otherwise.
+		@return bool True if a 2.xx response arrived; False on an error code or a timeout.
 		"""
 		resourcePath, request = self._prepareRequest( \
 			defines.Codes.DELETE, resource, name, enableCON, None)
@@ -138,7 +145,7 @@ class CoapClientConnector(IRequestResponseClient):
 		response = self.coapClient.send_request(request = request, timeout = timeout)
 		self._onDeleteResponse(response)
 
-		return response is not None
+		return self._isSuccess(response)
 
 	def sendGetRequest(self, resource: ResourceNameEnum = None, name: str = None, enableCON: bool = False, timeout: int = IRequestResponseClient.DEFAULT_TIMEOUT) -> bool:
 		"""
@@ -151,7 +158,7 @@ class CoapClientConnector(IRequestResponseClient):
 		@param name Optional extra path segment.
 		@param enableCON True for a confirmable message; False for non-confirmable.
 		@param timeout Seconds to wait for the response.
-		@return bool True if a response arrived; False otherwise.
+		@return bool True if a 2.xx response arrived; False on an error code or a timeout.
 		"""
 		resourcePath, request = self._prepareRequest( \
 			defines.Codes.GET, resource, name, enableCON, None)
@@ -165,22 +172,22 @@ class CoapClientConnector(IRequestResponseClient):
 		response = self.coapClient.send_request(request = request, timeout = timeout)
 		self._onGetResponse(response = response, resourcePath = resourcePath)
 
-		return response is not None
+		return self._isSuccess(response)
 
 	def sendPostRequest(self, resource: ResourceNameEnum = None, name: str = None, enableCON: bool = False, payload: str = None, timeout: int = IRequestResponseClient.DEFAULT_TIMEOUT) -> bool:
 		"""
 		Sends a POST of payload to the resource path.
 
 		The GDA's telemetry resource implements PUT, not POST, and answers
-		POST with 4.05. This method still returns True when that response
-		arrives; the caller can inspect the log for the code.
+		POST with 4.05 (Method Not Allowed), so this method returns False
+		against the GDA.
 
 		@param resource The resource enum containing the resource path.
 		@param name Optional extra path segment.
 		@param enableCON True for a confirmable message; False for non-confirmable.
 		@param payload The body to send, usually JSON.
 		@param timeout Seconds to wait for the response.
-		@return bool True if a response arrived; False otherwise.
+		@return bool True if a 2.xx response arrived; False on an error code or a timeout.
 		"""
 		resourcePath, request = self._prepareRequest( \
 			defines.Codes.POST, resource, name, enableCON, payload)
@@ -195,7 +202,7 @@ class CoapClientConnector(IRequestResponseClient):
 		response = self.coapClient.send_request(request = request, timeout = timeout)
 		self._onPostResponse(response)
 
-		return response is not None
+		return self._isSuccess(response)
 
 	def sendPutRequest(self, resource: ResourceNameEnum = None, name: str = None, enableCON: bool = False, payload: str = None, timeout: int = IRequestResponseClient.DEFAULT_TIMEOUT) -> bool:
 		"""
@@ -209,7 +216,7 @@ class CoapClientConnector(IRequestResponseClient):
 		@param enableCON True for a confirmable message; False for non-confirmable.
 		@param payload The body to send, usually JSON.
 		@param timeout Seconds to wait for the response.
-		@return bool True if a response arrived; False otherwise.
+		@return bool True if a 2.xx response arrived; False on an error code or a timeout.
 		"""
 		resourcePath, request = self._prepareRequest( \
 			defines.Codes.PUT, resource, name, enableCON, payload)
@@ -223,7 +230,7 @@ class CoapClientConnector(IRequestResponseClient):
 		response = self.coapClient.send_request(request = request, timeout = timeout)
 		self._onPutResponse(response)
 
-		return response is not None
+		return self._isSuccess(response)
 
 	def setDataMessageListener(self, listener: IDataMessageListener = None) -> bool:
 		"""
@@ -243,14 +250,18 @@ class CoapClientConnector(IRequestResponseClient):
 		Starts an OBSERVE on the resource so later updates are delivered
 		to the listener as ActuatorData.
 
-		ttl is part of the interface and is not sent. CoAPthon keeps the
-		observation open until stopObserver() cancels it. A second start
-		for the same resource is ignored.
+		The observation runs on its own CoAPthon client. CoAPthon's
+		callback thread reads every response that client receives, so
+		sharing the main client would let it swallow the response to a
+		later GET or PUT. ttl is part of the interface and is not sent;
+		the observation stays open until stopObserver() cancels it. A
+		second start for the same resource is ignored.
 
 		@param resource The resource enum to observe.
 		@param name Optional extra path segment.
 		@param ttl Unused. The observation runs until stopObserver().
 		@return bool True if the observe request was sent; False otherwise.
+		The first notification arrives later, on CoAPthon's thread.
 		"""
 		if not resource and not name:
 			logging.warning("Can't start OBSERVE - no path provided.")
@@ -273,8 +284,15 @@ class CoapClientConnector(IRequestResponseClient):
 				listener = self.dataMsgListener, resource = resource, requests = self.observeRequests)
 
 		try:
-			self.coapClient.observe( \
-				path = resourcePath, callback = observeActuatorCmdHandler.handleActuatorResponse)
+			observeClient = HelperClient(server = (self.host, self.port))
+			self.observeClients[resource] = observeClient
+
+			# HelperClient.observe() sends no token unless one is passed. The
+			# server keys the observation by token, and the RST in
+			# stopObserver() echoes it.
+			observeClient.observe( \
+				path = resourcePath, callback = observeActuatorCmdHandler.handleActuatorResponse, \
+				token = generate_random_token(2))
 
 			logging.info("Started OBSERVE on path: %s", resourcePath)
 			return True
@@ -283,8 +301,7 @@ class CoapClientConnector(IRequestResponseClient):
 			logging.warning("Failed to observe path: %s", resourcePath)
 			traceback.print_exception(type(e), e, e.__traceback__)
 
-			if resource in self.observeRequests:
-				del self.observeRequests[resource]
+			self._closeObserveClient(resource)
 
 			return False
 
@@ -292,8 +309,12 @@ class CoapClientConnector(IRequestResponseClient):
 		"""
 		Cancels an observation started by startObserver().
 
-		CoAPthon's cancel_observing sends a RST and then stops the client,
-		so a later request needs a new CoapClientConnector.
+		When a notification has arrived, a RST with its token tells the
+		server to drop this client from its observer list. CoAPthon's
+		cancel_observing() then stops the observation's own client, so the
+		main client keeps working for later requests. Without a
+		notification there is no token to reset, so the observation's
+		client is only stopped.
 
 		@param resource The resource enum passed to startObserver().
 		@param name Unused. The observation is tracked by resource.
@@ -308,35 +329,62 @@ class CoapClientConnector(IRequestResponseClient):
 			logging.warning("Resource %s not being observed. Ignoring stop observe request.", resource)
 			return False
 
-		response = self.observeRequests[resource]
+		response = self.observeRequests.pop(resource, None)
+		observeClient = self.observeClients.pop(resource, None)
 
-		if response:
-			logging.info("Cancelling observe for resource %s.", resource)
-
-			try:
-				self.coapClient.cancel_observing(response = response, send_rst = True)
-
-				del self.observeRequests[resource]
-
-				logging.info("Cancelled observe for resource %s.", resource)
-				return True
-
-			except Exception as e:
-				logging.warning("Failed to cancel observe for resource %s.", resource)
-				traceback.print_exception(type(e), e, e.__traceback__)
-				return False
-
-		logging.warning("No response yet for observed resource %s. Attempting to stop anyway.", resource)
+		if not observeClient:
+			logging.warning("No client for observed resource %s.", resource)
+			return False
 
 		try:
-			self.coapClient.cancel_observing(response = None, send_rst = True)
-			logging.info("Canceled observe for resource %s.", resource)
+			if response:
+				logging.info("Cancelling observe for resource %s.", resource)
+				observeClient.cancel_observing(response = response, send_rst = True)
+			else:
+				logging.warning("No notification yet for resource %s. Stopping its client.", resource)
+				observeClient.stop()
+
+			logging.info("Cancelled observe for resource %s.", resource)
 			return True
 
 		except Exception as e:
 			logging.warning("Failed to cancel observe for resource %s.", resource)
 			traceback.print_exception(type(e), e, e.__traceback__)
 			return False
+
+	def _closeObserveClient(self, resource: ResourceNameEnum = None):
+		"""
+		Forgets an observation and stops its client, if it has one.
+
+		@param resource The resource enum the observation was for.
+		"""
+		self.observeRequests.pop(resource, None)
+		observeClient = self.observeClients.pop(resource, None)
+
+		if observeClient:
+			try:
+				observeClient.stop()
+			except Exception:
+				logging.warning("Failed to stop the observe client for resource %s.", resource)
+
+	def _isSuccess(self, response) -> bool:
+		"""
+		Checks that a response arrived with a 2.xx (success) code.
+
+		CoAP codes are a class and a detail packed into one byte: 2.05 is
+		2 * 32 + 5 = 69 and 4.05 is 4 * 32 + 5 = 133. A timeout gives None.
+
+		@param response The CoAPthon response, or None.
+		@return bool True for a 2.xx response; False otherwise.
+		"""
+		if response is None:
+			return False
+
+		if (response.code >> 5) != 2:
+			logging.warning("Response code %d.%02d is not a success.", response.code >> 5, response.code & 0x1F)
+			return False
+
+		return True
 
 	def _initClient(self):
 		"""
@@ -417,7 +465,8 @@ class CoapClientConnector(IRequestResponseClient):
 		"""
 		Handles a GET response.
 
-		The second path segment decides the payload type. For this client
+		The third path segment (index 2, after PIOT and ConstrainedDevice)
+		decides the payload type. For this client
 		that is ActuatorCmd, SensorMsg or SystemPerfMsg. Only ActuatorCmd
 		is turned into ActuatorData and handed to the listener, because
 		that is the command the GDA exposes for the CDA to poll.
@@ -427,6 +476,10 @@ class CoapClientConnector(IRequestResponseClient):
 		"""
 		if not response:
 			logging.warning("GET response invalid. Ignoring.")
+			return
+
+		if not self._isSuccess(response):
+			logging.warning("GET response was an error. Payload: %s", response.payload)
 			return
 
 		logging.info("GET response received.")
