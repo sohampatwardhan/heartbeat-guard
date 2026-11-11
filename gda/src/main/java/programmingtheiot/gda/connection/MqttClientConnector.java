@@ -89,6 +89,8 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 	private MqttConnectOptions   connOpts = null;
 	private MemoryPersistence    persistence = null;
 	private IDataMessageListener dataMsgListener = null;
+	private IConnectionListener  connListener = null;
+	private boolean isCloudClientIDConfigured = false;
 	
 	// One thread, in order, so a listener can publish without blocking Paho.
 	private final ExecutorService callbackExecutor =
@@ -114,33 +116,70 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 	// constructors
 
 	/**
-	 * Default. Reads {@code useAsyncClient} from {@code [Mqtt.GatewayService]}
-	 * and passes it to {@link #MqttClientConnector(boolean)}. It does not
-	 * connect. See {@link #connectClient()}.
+	 * Default. Loads {@code [Mqtt.GatewayService]} and reads
+	 * {@code useAsyncClient} from that section. It does not connect.
 	 */
 	public MqttClientConnector()
 	{
-		// The config flag is optional. Tests that must wait on the synchronous
-		// client call MqttClientConnector(false) instead.
-		this(ConfigUtil.getInstance().getBoolean(
-			ConfigConst.MQTT_GATEWAY_SERVICE, ConfigConst.USE_ASYNC_CLIENT_KEY));
+		this((String) null);
 	}
 	
 	/**
-	 * Chooses the synchronous or asynchronous Paho client. The argument is
-	 * used as given; the config file's {@code useAsyncClient} is not read
-	 * again. The broker settings still come from {@code [Mqtt.GatewayService]}.
+	 * Local-broker client. {@code useAsyncClient} is used as given.
 	 * 
 	 * @param useAsyncClient True to create an {@link MqttAsyncClient}.
 	 */
 	public MqttClientConnector(boolean useAsyncClient)
 	{
+		this((String) null, useAsyncClient);
+	}
+	
+	/**
+	 * Chooses the local broker section or {@code [Cloud.GatewayService]}.
+	 * 
+	 * @param useCloudGatewayConfig True to load the cloud section.
+	 * @param useAsyncClient True to create an {@link MqttAsyncClient}.
+	 */
+	public MqttClientConnector(boolean useCloudGatewayConfig, boolean useAsyncClient)
+	{
+		this(useCloudGatewayConfig ? ConfigConst.CLOUD_GATEWAY_SERVICE : null, useAsyncClient);
+	}
+	
+	/**
+	 * Loads {@code configSectionName}, or the local broker section when
+	 * the name is null or blank. {@code useAsyncClient} is read from that section.
+	 * 
+	 * @param cloudGatewayConfigSectionName The configuration section, or null
+	 * for the local broker.
+	 */
+	public MqttClientConnector(String cloudGatewayConfigSectionName)
+	{
+		this(
+			cloudGatewayConfigSectionName,
+			ConfigUtil.getInstance().getBoolean(
+				resolveConfigSectionName(cloudGatewayConfigSectionName),
+				ConfigConst.USE_ASYNC_CLIENT_KEY));
+	}
+	
+	/**
+	 * Loads {@code configSectionName} and uses {@code useAsyncClient} as given.
+	 * A cloud section never borrows the gateway's {@code deviceLocationID}
+	 * as its client ID.
+	 * 
+	 * @param cloudGatewayConfigSectionName The configuration section, or null
+	 * for the local broker.
+	 * @param useAsyncClient True to create an {@link MqttAsyncClient}.
+	 */
+	public MqttClientConnector(String cloudGatewayConfigSectionName, boolean useAsyncClient)
+	{
 		super();
 		
-		this.useAsyncClient = useAsyncClient;
-		this.useCloudGatewayConfig = false;
+		String configSectionName = resolveConfigSectionName(cloudGatewayConfigSectionName);
 		
-		initClientParameters(ConfigConst.MQTT_GATEWAY_SERVICE);
+		this.useAsyncClient = useAsyncClient;
+		this.useCloudGatewayConfig = ! configSectionName.equals(ConfigConst.MQTT_GATEWAY_SERVICE);
+		
+		initClientParameters(configSectionName);
 	}
 
 
@@ -325,16 +364,24 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 	}
 
 	/**
-	 * Sets the connection listener for the MQTT client. Not implemented
-	 * yet – the listener is ignored.
+	 * Stores the listener notified from {@link #connectComplete} and
+	 * {@link #connectionLost}. {@link CloudClientConnector} uses this
+	 * to subscribe only after the cloud broker accepts the connection.
+	 * A null listener is ignored.
 	 *
 	 * @param listener The connection listener to set.
-	 * @return Always false, since the listener is not stored yet.
-	 * @see programmingtheiot.gda.connection.IPubSubClient#setConnectionListener(programmingtheiot.gda.connection.IConnectionListener)
+	 * @return True when the listener was stored.
 	 */
 	@Override
 	public boolean setConnectionListener(IConnectionListener listener)
 	{
+		if (listener != null) {
+			_Logger.info("Setting connection listener.");
+			this.connListener = listener;
+			return true;
+		}
+		
+		_Logger.warning("No connection listener specified. Ignoring.");
 		return false;
 	}
 
@@ -383,6 +430,12 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 			return false;
 		}
 
+		if (this.isCloudClientIDConfigured) {
+			_Logger.warning(
+				"Client ID is set by the cloud configuration. Cannot change client ID to: " + clientID);
+			return false;
+		}
+		
 		// the client ID is applied when connectClient() creates the Paho client
 		if (this.mqttAsyncClient != null || this.mqttSyncClient != null) {
 			_Logger.warning("MQTT client already created. Cannot change client ID to: " + clientID);
@@ -419,6 +472,10 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 			resubscribe.setDaemon(true);
 			resubscribe.start();
 		}
+		
+		if (this.connListener != null) {
+			this.connListener.onConnect();
+		}
 	}
 
 	/**
@@ -431,6 +488,10 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 	public void connectionLost(Throwable t)
 	{
 		_Logger.log(Level.WARNING, "Lost connection to MQTT broker: " + this.brokerAddr, t);
+		
+		if (this.connListener != null) {
+			this.connListener.onDisconnect();
+		}
 	}
 
 	/**
@@ -465,6 +526,18 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 	// private methods
 
 	/**
+	 * Uses the local broker section when {@code configSectionName} is null or blank.
+	 */
+	private static String resolveConfigSectionName(String configSectionName)
+	{
+		if (configSectionName == null || configSectionName.isBlank()) {
+			return ConfigConst.MQTT_GATEWAY_SERVICE;
+		}
+		
+		return configSectionName.trim();
+	}
+	
+	/**
 	 * Called by the constructor to set the MQTT client parameters to be used for the connection.
 	 *
 	 * @param configSectionName The name of the configuration section to use for
@@ -491,9 +564,16 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 		this.pemFileName =
 			configUtil.getProperty(configSectionName, ConfigConst.CERT_FILE_KEY);
 
-		// a test client running alongside the GDA can override this with setClientID()
-		this.clientID =
-			configUtil.getProperty(ConfigConst.GATEWAY_DEVICE, ConfigConst.DEVICE_LOCATION_ID_KEY);
+		if (this.useCloudGatewayConfig) {
+			// a cloud service may require its own client ID, such as an AWS IoT thing name
+			this.clientID = configUtil.getProperty(configSectionName, ConfigConst.CLIENT_ID_KEY);
+			this.isCloudClientIDConfigured =
+				(this.clientID != null && ! this.clientID.isBlank());
+		} else {
+			// a test client running alongside the GDA can override this with setClientID()
+			this.clientID =
+				configUtil.getProperty(ConfigConst.GATEWAY_DEVICE, ConfigConst.DEVICE_LOCATION_ID_KEY);
+		}
 
 		// the Paho client requires a client ID
 		if (this.clientID == null || this.clientID.isBlank()) {
@@ -681,6 +761,18 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 		}
 		
 		return false;
+	}
+	
+	/**
+	 * Subscribes to a raw topic name without a per-topic listener.
+	 * 
+	 * @param topicName The topic.
+	 * @param qos The quality of service, 0 to 2.
+	 * @return True when the subscribe call was accepted.
+	 */
+	protected boolean subscribeToTopic(String topicName, int qos)
+	{
+		return subscribeToTopic(topicName, qos, null);
 	}
 	
 	/**

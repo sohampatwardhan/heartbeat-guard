@@ -4,11 +4,11 @@
 [![Java 11+](https://img.shields.io/badge/Java-11%2B-blue)](pom.xml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Java gateway for a small IoT system: it sits between a constrained device and, in a later lab, a cloud MQTT broker. This repository is my Gateway Device Application (GDA) for **TELE 6530 Connected Devices** at Northeastern University, taught by Andrew D. King and based on his book *[Programming the Internet of Things](https://learning.oreilly.com/library/view/programming-the-internet/9781492081401)* (O'Reilly).
+Java gateway for a small IoT system. It sits between a constrained device and a cloud MQTT broker. This repository is my Gateway Device Application (GDA) for **TELE 6530 Connected Devices** at Northeastern University, taught by Andrew D. King and based on his book *[Programming the Internet of Things](https://learning.oreilly.com/library/view/programming-the-internet/9781492081401)* (O'Reilly).
 
-The GDA is the middle tier. A Python Constrained Device App (CDA) collects sensor and system-performance data. This app receives that data, can hand an actuation command back, and is the place a cloud connection will attach. The CDA lives in a separate repository and is not modified here.
+The GDA is the middle tier. A Python Constrained Device App (CDA) collects sensor and system-performance data. This app receives that data, can hand an actuation command back, and can publish the same readings to a cloud MQTT broker. The CDA lives in a separate repository and is not modified here. The cloud flag in the committed config is off, and no cloud credentials are stored here.
 
-**This branch is Lab Module 10.** It adds MQTT TLS support, per-topic handling of CDA messages, and a humidity rule that sends an actuator command. The cloud connector is still a shell.
+**This branch is Lab Module 11.** It adds a cloud MQTT client on top of the Lab 10 edge logic. The client is in the tree. It is not pointed at a real cloud account, and `enableCloudClient` stays `False`.
 
 ```mermaid
 ---
@@ -25,6 +25,7 @@ flowchart LR
   BR -->|deliver| CDA
   CDA -->|CoAP PUT| GDA
   GDA -->|CoAP GET / OBSERVE| CDA
+  GDA -.->|cloud MQTT, flag off| CL["Cloud broker"]
 ```
 
 ## Highlights
@@ -37,11 +38,12 @@ flowchart LR
   - `PIOT/ConstrainedDevice/ActuatorCmd` returns the current command as JSON (GET) and can notify observers.
   - The other twelve use `GenericCoapResourceHandler`, which answers GET with `GET successful.` and the other methods with 4.05.
 - JSON in and out through Gson (`DataUtil`).
-- One orchestration class, `DeviceDataManager`, owns the system-performance sampler, the MQTT client, and the CoAP server. Each connection is created only when its `enable*` flag is true.
+- Cloud MQTT client (Lab 11). `CloudClientConnector` publishes time-and-value points and subscribes for an LED command, using the same Paho client pointed at `[Cloud.GatewayService]`. `enableCloudClient` is `False` in the committed config.
+- One orchestration class, `DeviceDataManager`, owns the sampler and the three connections (MQTT, the CoAP server and the cloud client). Each one is created only when its `enable*` flag is true.
 
 The humidity rule (Lab 10) watches `SensorData` whose type is the humidity sensor. If the value stays under the floor or over the ceiling for `humidityMaxTimePastThreshold` seconds, `DeviceDataManager` sends a humidifier ON or OFF command. The command goes out on MQTT and, when the CoAP server is running, through the actuator resource's observers.
 
-Not on this repository: a GDA CoAP client. The CoAP client is on the CDA (Lab 09). Not on this branch: the cloud client (Lab 11). Optional DTLS for CoAP (`PIOT-GDA-10-004`) is marked optional and incomplete on the exercise card and is not implemented. The performance cards (`PIOT-INT-10-001`, `PIOT-INT-10-002`) and the CDA/GDA MQTT integration card were not run. They need a long run, the CDA, or both.
+The cloud client (Lab 11) publishes sensor and system-performance points and can subscribe for an LED command. It is off unless `enableCloudClient` is true. Optional DTLS for CoAP (`PIOT-GDA-10-004`) is marked optional and incomplete on the exercise card and is not implemented. The extra cloud cards (`PIOT-GDA-11-005` through `11-007`, the factory and the Ubidots- and AWS-specific connectors) are marked additional and are not implemented. The performance cards and a live CDA were not run.
 
 ## Getting started
 
@@ -67,8 +69,8 @@ A local MQTT broker on `localhost:1883` is required only if `enableMqttClient` i
 | 07 | `MqttClientConnector` | In `default` |
 | 08 | CoAP server and resource handlers | Included |
 | 09 | CoAP client | CDA only. The CDA's client talks to this server |
-| 10 | MQTT TLS, CDA subscriptions, humidity rule | This branch |
-| 11 | Cloud MQTT client | Not started |
+| 10 | MQTT TLS, CDA subscriptions, humidity rule | Included |
+| 11 | Cloud MQTT client | This branch |
 
 Labs 03, 04, and 06 do not change the GDA.
 
@@ -145,8 +147,8 @@ Committed values in `config/PiotConfig.props`. Connection flags stay at the temp
 | --- | --- | --- | --- |
 | `enableMqttClient` | `GatewayDevice` | `True` | Creates `MqttClientConnector` |
 | `enableCoapServer` | `GatewayDevice` | `False` | Creates and starts `CoapServerGateway` |
-| `enableCoapClient` | `GatewayDevice` | `False` | Unused until Lab 09 |
-| `enableCloudClient` | `GatewayDevice` | `False` | Unused until Lab 11 |
+| `enableCoapClient` | `GatewayDevice` | `False` | Unused. The CoAP client is on the CDA |
+| `enableCloudClient` | `GatewayDevice` | `False` | Creates `CloudClientConnector` and connects it from `startManager` |
 | `enableSystemPerformance` | `GatewayDevice` | `True` | Samples CPU and memory |
 | `host`, `port` | `Coap.GatewayService` | `127.0.0.1`, `5683` | The address the CoAP server binds |
 | `host`, `port` | `Mqtt.GatewayService` | `localhost`, `1883` | Local broker. `enableCrypt` is `False`, so TLS is not used |
@@ -157,6 +159,8 @@ Committed values in `config/PiotConfig.props`. Connection flags stay at the temp
 | `nominalHumiditySetting` | `GatewayDevice` | `40.0` | Target the OFF command aims at |
 | `triggerHumidifierFloor` | `GatewayDevice` | `30.0` | Turn the humidifier on below this |
 | `triggerHumidifierCeiling` | `GatewayDevice` | `50.0` | Turn the humidifier off above this |
+| `host`, `enableCrypt`, `baseTopic` | `Cloud.GatewayService` | `localhost`, `True`, empty | Placeholder. No cloud account is configured. `baseTopic` empty becomes `/` |
+| `credFile`, `certFile` | `Cloud.GatewayService` | `./cred/PiotCloudCred.props`, `./cert/PiotCloudCert.pem` | Not in git. Missing PEM disables TLS and uses port 1883 |
 | `credFile`, `certFile` | each connection section | paths under `./cred` and `./cert` | Files are gitignored. Not present in this clone |
 
 Californium writes `Californium3.properties` into the working directory when the server starts. That file is gitignored.
@@ -180,8 +184,11 @@ Not run:
 - TLS (`PIOT-INT-10-004`). `enableCrypt` is false and there is no PEM in the repo. The code path was not executed.
 - MQTT and CoAP performance tests, and a live CDA. Those cards need a long run or the other application.
 - `testConnectAndDisconnect` is present but its `@Test` annotation is commented out in the upstream test class, so JUnit does not run it. Connect and disconnect did run inside the two tests above.
+- After the cloud client: the unit suite passed again (36 tests). `sendEdgeDataToCloud` with no connection returned false, and the topic it would have used was `/constraineddevice/sensormsg-tempsensor`. `MqttClientConnector(false)` still connected to the local broker and disconnected. That check does not open a cloud session.
 
-No unit test was excluded from CI. There was nothing to put back into the `-Dtest` filter.
+Not run, and not claimed: `CloudClientConnectorTest`. It would try to connect with the committed cloud settings. Those settings are a placeholder, and a missing certificate falls back to the local broker, which would look like success and would not be a cloud test. No Ubidots or AWS account was used.
+
+No unit test was excluded from CI. There was nothing to put back into the `-Dtest` filter. CoAP, TLS, and cloud integration tests are not in the workflow. They need a broker with a certificate, the CDA, or a cloud account.
 
 ## Course and upstream
 
@@ -214,7 +221,7 @@ Lab modules pull these in. Not every lab needs every library.
 - [Commons Configuration 2](https://commons.apache.org/proper/commons-configuration/) and [Commons CLI](https://commons.apache.org/proper/commons-cli/).
 - JUnit 4, for the upstream tests.
 
-Cloud, mail, Redis, and InfluxDB dependencies are declared for later labs and are not used by this branch.
+The AWS IoT, Azure IoT, Jakarta Mail, Jedis, and InfluxDB dependencies are declared in `pom.xml` for optional later work. This branch does not call them. Cloud traffic goes through the Paho client.
 
 ## License
 
