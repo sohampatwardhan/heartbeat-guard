@@ -440,6 +440,7 @@ classDiagram
         -HelperClient coapClient
         -dict observeRequests
         -dict observeClients
+        -dict observeTimers
         +setDataMessageListener(listener) bool
         -_isSuccess(response) bool
     }
@@ -476,7 +477,7 @@ sequenceDiagram
     Cli->>DDM: handleActuatorCommandMessage
 ```
 
-`stopObserver` sends a RST with the last notification's token and stops only that observation's client, so the main client keeps working. Discovery is a GET of `.well-known/core`.
+`startObserver` waits up to 5 seconds for the GDA's first response and, when `ttl` is greater than 0, starts a timer that calls `stopObserver` after `ttl` seconds. `stopObserver` sends a RST with the last notification's token and stops only that observation's client, so the main client keeps working. PUT and POST payloads carry the `application/json` Content-Format option. Discovery is a GET of `.well-known/core`.
 
 ## Getting started
 
