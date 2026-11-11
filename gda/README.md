@@ -32,14 +32,14 @@ flowchart LR
 
 - Java 11, built with Maven. GitHub Actions runs the unit tests on Temurin 21, and a second job runs the MQTT integration tests against Mosquitto.
 - MQTT with Eclipse Paho (Labs 07 and 10): connect, publish, subscribe, and a listener per CDA topic. TLS is implemented and used only when `enableCrypt` is true and the PEM file named by `certFile` exists. The committed config leaves encryption off, and no certificate is in the repo, so that path was not exercised.
-- CoAP server with Eclipse Californium 3.14 (Lab 08). The server hosts three resources for the CDA:
+- CoAP server with Eclipse Californium 3.14 (Lab 08). Every `ResourceNameEnum` entry is a resource. Three of them have their own handler for the CDA:
   - `PIOT/ConstrainedDevice/SensorMsg` accepts a sensor reading (PUT).
   - `PIOT/ConstrainedDevice/SystemPerfMsg` accepts a system-performance reading (PUT).
   - `PIOT/ConstrainedDevice/ActuatorCmd` returns the current command as JSON (GET) and can notify observers.
-- CoAP client, also Californium (Lab 09). Synchronous discovery, GET, PUT, POST, and DELETE, plus OBSERVE for sensor and system-performance resources. `DeviceDataManager` creates it when `enableCoapClient` is true.
+  - The other twelve use `GenericCoapResourceHandler`, which answers GET with `GET successful.` and the other methods with 4.05.
 - JSON in and out through Gson (`DataUtil`).
 - Cloud MQTT client (Lab 11). `CloudClientConnector` publishes time-and-value points and subscribes for an LED command, using the same Paho client pointed at `[Cloud.GatewayService]`. `enableCloudClient` is `False` in the committed config.
-- One orchestration class, `DeviceDataManager`, owns the sampler and the four connections. Each one is created only when its `enable*` flag is true.
+- One orchestration class, `DeviceDataManager`, owns the sampler and the three connections (MQTT, the CoAP server and the cloud client). Each one is created only when its `enable*` flag is true.
 
 The humidity rule (Lab 10) watches `SensorData` whose type is the humidity sensor. If the value stays under the floor or over the ceiling for `humidityMaxTimePastThreshold` seconds, `DeviceDataManager` sends a humidifier ON or OFF command. The command goes out on MQTT and, when the CoAP server is running, through the actuator resource's observers.
 
@@ -68,7 +68,7 @@ A local MQTT broker on `localhost:1883` is required only if `enableMqttClient` i
 | 05 | Data containers, JSON, `DeviceDataManager` | In `default` |
 | 07 | `MqttClientConnector` | In `default` |
 | 08 | CoAP server and resource handlers | Included |
-| 09 | CoAP client | Included |
+| 09 | CoAP client | CDA only. The CDA's client talks to this server |
 | 10 | MQTT TLS, CDA subscriptions, humidity rule | Included |
 | 11 | Cloud MQTT client | This branch |
 
@@ -78,9 +78,9 @@ Labs 03, 04, and 06 do not change the GDA.
 
 `CoapServerGateway` is an adapter around Californium's `CoapServer`. It does not subclass it. The constructor builds the resource tree. `startServer()` and `stopServer()` delegate to the library. `stopServer()` also calls `destroy()` and rebuilds the tree, because `stop()` alone leaves Californium threads running.
 
-A name such as `PIOT/ConstrainedDevice/SensorMsg` is three resources. `createAndAddResourceChain` walks that path and reuses a parent that already exists, so the three handlers share `PIOT/ConstrainedDevice`.
+A name such as `PIOT/ConstrainedDevice/SensorMsg` is three resources. `createAndAddResourceChain` walks that path and reuses a parent that already exists, so every handler under the CDA shares `PIOT/ConstrainedDevice`. After the three dedicated handlers, `initDefaultResources()` loops over `ResourceNameEnum.values()` and registers a `GenericCoapResourceHandler` for each remaining entry, so discovery lists the whole enum. Californium rejects `/` in a resource name, so each handler is created with the last segment of its path.
 
-The server listens on Californium's default endpoint, all interfaces, UDP port 5683. The committed `host` under `[Coap.GatewayService]` stays `localhost`. Binding only to `127.0.0.1` would miss a client that resolves `localhost` to IPv6.
+`initServer()` binds one UDP endpoint to the `host` and `port` under `[Coap.GatewayService]`, committed as `127.0.0.1:5683`. The card uses `127.0.0.1` rather than `localhost`, because on macOS `localhost` can resolve to IPv6 only and an IPv4 client is then refused.
 
 ```mermaid
 ---
@@ -93,11 +93,13 @@ classDiagram
   class UpdateTelemetryResourceHandler
   class UpdateSystemPerformanceResourceHandler
   class GetActuatorCommandResourceHandler
+  class GenericCoapResourceHandler
   class IActuatorDataListener
   DeviceDataManager --> CoapServerGateway
   CoapServerGateway --> UpdateTelemetryResourceHandler
   CoapServerGateway --> UpdateSystemPerformanceResourceHandler
   CoapServerGateway --> GetActuatorCommandResourceHandler
+  CoapServerGateway --> GenericCoapResourceHandler : 12 other paths
   GetActuatorCommandResourceHandler ..|> IActuatorDataListener
   DeviceDataManager --> IActuatorDataListener
 ```
@@ -137,147 +139,6 @@ sequenceDiagram
 
 The second diagram is the callback path. Nothing on this branch decides *when* to send a command. That rule is Lab 10. The handler and the registration are in place so the call has somewhere to go.
 
-## Lab 09: CoAP client
-
-`CoapClientConnector` implements `IRequestResponseClient` with one Californium `CoapClient`. The no-argument constructor reads `[Coap.GatewayService]`. A second constructor takes a host, a secure flag, and whether to send confirmed messages, so a test can point at the CDA instead of the host in the config file.
-
-Requests are synchronous. The method sets CON or NON, applies the timeout, and returns whether the response code was a success. A 4.04 is a failure, not a hang. GET payloads for the known sensor, system-performance, and actuator resources are parsed and passed to `DeviceDataManager`. PUT, POST, and DELETE responses are acknowledgements, so they are logged rather than parsed as a new reading. PUT and POST are sent as JSON (`application/json`). The card's sample used `text/plain` and left the content format as a choice. JSON matches the body these handlers exchange.
-
-OBSERVE stores the `CoapObserveRelation` so `stopObserver` can cancel it. A sensor resource uses `TelemetryObserverHandler`. A system-performance resource uses `SystemPerformanceObserverHandler`. Anything else uses `CoapClientObserverHandler`, which forwards the text. `GenericCoapResponseHandler` is the asynchronous callback. The request methods on this branch do not use it. They wait for the response instead, which is what the integration tests assert on.
-
-`enableCrypt` stays false. A `coaps` address is not configured with a certificate, so turning encryption on will not connect.
-
-```mermaid
----
-config:
-  layout: elk
----
-classDiagram
-  class CoapClientConnector
-  class IRequestResponseClient
-  class TelemetryObserverHandler
-  class SystemPerformanceObserverHandler
-  class CoapClientObserverHandler
-  class DeviceDataManager
-  CoapClientConnector ..|> IRequestResponseClient
-  CoapClientConnector --> TelemetryObserverHandler
-  CoapClientConnector --> SystemPerformanceObserverHandler
-  CoapClientConnector --> CoapClientObserverHandler
-  DeviceDataManager --> CoapClientConnector
-```
-
-```mermaid
----
-config:
-  layout: elk
----
-sequenceDiagram
-  participant D as DeviceDataManager
-  participant C as CoapClientConnector
-  participant S as CoAP server
-  D->>C: sendPutRequest SensorData
-  C->>S: PUT JSON
-  S-->>C: 2.04 Changed
-  C-->>D: true
-```
-
-The server in that diagram can be this GDA's own server, or the CDA when the three-argument constructor is used. The committed client uses `localhost:5683`, the same default as the server.
-
-## Lab 10: edge integration
-
-`MqttClientConnector` can build either Paho client. `MqttClientConnector(false)` forces the synchronous client, which is what the integration tests use. The no-argument constructor reads `useAsyncClient` from `[Mqtt.GatewayService]`. That value is `False` in the committed file.
-
-When the synchronous client connects, `connectComplete` runs on Paho's network thread. A blocking subscribe there deadlocks, because the same thread has to process the SUBACK. The first subscription is therefore made after `connect()` returns. A reconnect subscribes from a short background thread. The asynchronous client subscribes inside `connectComplete`, which does not block.
-
-The three CDA subscriptions use a listener each, not one shared `messageArrived` that switches on the topic. `DeviceDataManager` no longer subscribes itself. It still unsubscribes on the way down.
-
-If `enableCrypt` is true, `initSecureConnectionParameters` loads the PEM with `SimpleCertManagementUtil`, installs the socket factory, and switches the URL to `ssl` and `securePort` (8883). A missing PEM file turns encryption back off and leaves the plaintext port. Credentials, when the file named by `credFile` exists, are `userToken` and `authToken`. The committed `./cred/PiotMqttCred.props` is not in the repo, so the connector logs that no credentials are set and connects without them.
-
-```mermaid
----
-config:
-  layout: elk
----
-classDiagram
-  class MqttClientConnector
-  class SensorDataMessageListener
-  class SystemPerformanceDataMessageListener
-  class ActuatorResponseMessageListener
-  class DeviceDataManager
-  MqttClientConnector --> SensorDataMessageListener
-  MqttClientConnector --> SystemPerformanceDataMessageListener
-  MqttClientConnector --> ActuatorResponseMessageListener
-  SensorDataMessageListener --> DeviceDataManager
-  DeviceDataManager --> MqttClientConnector
-```
-
-```mermaid
----
-config:
-  layout: elk
----
-sequenceDiagram
-  participant CDA
-  participant BR as MQTT broker
-  participant L as Sensor listener
-  participant D as DeviceDataManager
-  CDA->>BR: humidity SensorData
-  BR->>L: deliver
-  L->>D: handleSensorMessage
-  D->>D: still out of range
-  D->>BR: humidifier command
-  BR->>CDA: deliver
-```
-
-The same command is also passed to `IActuatorDataListener` when the CoAP server registered one. OFF is sent when a later reading reaches the nominal setpoint (40). A reading that is only back above the floor, but still below nominal, leaves the humidifier on. The stored command's value is the setpoint, so it is not what this comparison uses. The check is the exercise's basic timer, not a controller. The committed threshold is 300 seconds, floor 30, ceiling 50, nominal 40. `handleHumidityChangeOnDevice` is `True`.
-
-`PIOT-GDA-10-004` (DTLS on the CoAP server) was not implemented. The card says it is optional and incomplete.
-
-## Lab 11: cloud client
-
-`CloudClientConnector` implements `ICloudClient`. It does not speak HTTP. It owns an `MqttClientConnector` aimed at `[Cloud.GatewayService]`, using the asynchronous Paho client, and it implements `IConnectionListener` so it subscribes only after that session is up.
-
-`connectClient()` returns before an async session is established. `onConnect` publishes one LED reading with value `-1`, which creates the topic and is ignored by the listener, then subscribes. A later message whose value is `ON_COMMAND` (1) or `OFF_COMMAND` (0) becomes an `ActuatorData`. The listener sets `command` to that same constant before the JSON is passed to `DeviceDataManager.handleIncomingMessage`, because the CDA turns the LED on or off from `command`, and a parsed payload otherwise leaves `command` at 0. That method parses the JSON before it will forward anything, then `sendActuatorCommandtoCda` publishes it to the CDA and notifies the CoAP actuator resource. Any other value, including `-1`, is dropped. The card's prose also gives an example where 0 means ON and 1 means OFF. The code follows the card's switch, which uses the named constants, not that example.
-
-Topic names are `baseTopic + device + / + name`, lower-cased. With the committed `baseTopic` left empty, the prefix becomes `/`, so a temperature point is `/constraineddevice/sensormsg-tempsensor`. Set `baseTopic` to the provider's prefix, for example `/v1.6/devices/` for Ubidots, before expecting their API to accept it. CPU and memory from a `SystemPerformanceData` are published as two points, `CpuUtil` and `MemUtil`, as a time-and-value JSON document (`DataUtil.sensorDataToTimeAndValueJson`).
-
-The committed cloud section still says `host = localhost`, `enableCrypt = True`, and points `certFile` at `./cert/PiotCloudCert.pem`, which is not in the repo. If you enable the client without adding that file, certificate loading fails and the connector falls back to plaintext `localhost:1883`. That is a local broker, not a cloud. No token or certificate was added for this lab.
-
-```mermaid
----
-config:
-  layout: elk
----
-classDiagram
-  class CloudClientConnector
-  class ICloudClient
-  class IConnectionListener
-  class MqttClientConnector
-  class DeviceDataManager
-  CloudClientConnector ..|> ICloudClient
-  CloudClientConnector ..|> IConnectionListener
-  CloudClientConnector --> MqttClientConnector
-  DeviceDataManager --> CloudClientConnector
-```
-
-```mermaid
----
-config:
-  layout: elk
----
-sequenceDiagram
-  participant D as DeviceDataManager
-  participant C as CloudClientConnector
-  participant B as Cloud broker
-  D->>C: sendEdgeDataToCloud
-  C->>B: PUBLISH time and value
-  B-->>C: LED command
-  C->>D: handleIncomingMessage
-  D->>D: forward ActuatorData to the CDA
-```
-
-`PIOT-GDA-11-005`, `11-006`, and `11-007` (a cloud-client factory, plus Ubidots- and AWS-specific connectors) were not implemented. The AWS and Azure SDK jars are on the classpath from upstream and are unused.
-
 ## Configuration flags
 
 Committed values in `config/PiotConfig.props`. Connection flags stay at the template defaults so a clone does not open a broker or a CoAP port unless you change them locally. Do not commit a machine-specific host or a flipped `enable*` flag.
@@ -286,10 +147,10 @@ Committed values in `config/PiotConfig.props`. Connection flags stay at the temp
 | --- | --- | --- | --- |
 | `enableMqttClient` | `GatewayDevice` | `True` | Creates `MqttClientConnector` |
 | `enableCoapServer` | `GatewayDevice` | `False` | Creates and starts `CoapServerGateway` |
-| `enableCoapClient` | `GatewayDevice` | `False` | Creates `CoapClientConnector`. It does not connect by itself. There is no start or stop method |
+| `enableCoapClient` | `GatewayDevice` | `False` | Unused. The CoAP client is on the CDA |
 | `enableCloudClient` | `GatewayDevice` | `False` | Creates `CloudClientConnector` and connects it from `startManager` |
 | `enableSystemPerformance` | `GatewayDevice` | `True` | Samples CPU and memory |
-| `host`, `port` | `Coap.GatewayService` | `localhost`, `5683` | Read by later clients. The server itself listens on all interfaces, port 5683 |
+| `host`, `port` | `Coap.GatewayService` | `127.0.0.1`, `5683` | The address the CoAP server binds |
 | `host`, `port` | `Mqtt.GatewayService` | `localhost`, `1883` | Local broker. `enableCrypt` is `False`, so TLS is not used |
 | `enableCrypt`, `certFile` | `Mqtt.GatewayService` | `False`, `./cert/PiotMqttLocalCertFile.pem` | TLS only when the flag is true and the PEM exists |
 | `credFile` | `Mqtt.GatewayService` | `./cred/PiotMqttCred.props` | Username and password. File is not in git |
@@ -309,10 +170,8 @@ Californium writes `Californium3.properties` into the working directory when the
 Ran on this branch:
 
 - `mvn test -Dtest="programmingtheiot.unit.**.*Test"` — passed (36 tests). Same set CI runs in the `unit-tests` job.
-- A short CoAP check against a server started in-process: discovery listed `ActuatorCmd`, `SensorMsg`, and `SystemPerfMsg`; GET on system performance returned `2.05` and `GET successful.`; PUT of system-performance JSON and sensor JSON returned `2.04`; GET on the actuator resource returned JSON; POST returned `4.05`. The listener logged the parsed readings.
-- `CoapClientToServerConnectorTest` — passed. It starts its own `CoapServerGateway` and checks discovery.
-- The same in-process server, driven through `CoapClientConnector`: discovery succeeded, a confirmed PUT and a non-confirmed PUT returned success, GET of the actuator resource returned success, and GET of `GDA_MGMT_STATUS_MSG_RESOURCE` returned false with `4.04`. That last result is what the card says to expect. The GDA server does not host that resource.
-- `mvn test -Dtest="programmingtheiot.unit.**.*Test"` again after the client landed — passed (36 tests).
+- `mvn test -Dtest=CoapServerGatewayTest` — passed (about 125 seconds). Its discovery logged a `WebLink` for every `ResourceNameEnum` path. While it slept, `aiocoap-client` (standing in for the Californium tools client) sent discovery, GET on `SensorMsg`, `SystemPerfMsg`, `ActuatorCmd` and `GatewayDevice/MgmtStatusMsg` (2.05), PUT of sensor and system-performance JSON (2.04), and POST (4.05).
+- The CDA's `test_CoapClientConnector` (Lab 09) against `GatewayDeviceApp` with `enableCoapServer = True`: discovery, GET, PUT, POST, DELETE in CON and NON, and OBSERVE of `ActuatorCmd`. All 10 tests passed.
 - `MqttClientConnectorTest#testActuatorCommandResponseSubscription` against a local Mosquitto — passed. The log showed `Received ActuatorData response: 12.3` on `PIOT/ConstrainedDevice/ActuatorResponse`.
 - `MqttClientConnectorTest#testPublishAndSubscribe` against the same broker — passed (about 95 seconds).
 - The unit suite again after the MQTT changes — passed (36 tests).
@@ -320,9 +179,8 @@ Ran on this branch:
 
 Not run:
 
-- `CoapServerGatewayTest`. It sleeps about two minutes and catches every exception, so a green result would not prove much. The check above exercises the same discovery and GET path without the sleep.
-- `CoapClientConnectorTest` as a whole, including `testObserveSensorMsg`. Those tests expect a server that hosts the GDA management resources, or a running CDA for observe. Observe was not run. There is no CDA in this environment.
-- `testGetRequestCon` and the other methods aimed at `GDA_MGMT_STATUS_MSG_RESOURCE` assert success. They fail on purpose until something hosts that resource. The manual check above confirmed the client reports that 4.04 as a failure.
+- The Californium tools `cf-client`. `aiocoap-client` sends the same requests.
+- Anything that needs a cloud account. That is a later lab.
 - TLS (`PIOT-INT-10-004`). `enableCrypt` is false and there is no PEM in the repo. The code path was not executed.
 - MQTT and CoAP performance tests, and a live CDA. Those cards need a long run or the other application.
 - `testConnectAndDisconnect` is present but its `@Test` annotation is commented out in the upstream test class, so JUnit does not run it. Connect and disconnect did run inside the two tests above.

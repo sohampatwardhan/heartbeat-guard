@@ -21,11 +21,8 @@ import programmingtheiot.common.IDataMessageListener;
 
 
 /**
- * Callback for an asynchronous CoAP request. Californium invokes
- * {@link #onLoad(CoapResponse)} when a response arrives and
- * {@link #onError()} when the exchange fails. The payload is logged.
- * Turning it into a data object is left to a handler that knows the
- * resource, such as {@link TelemetryObserverHandler}.
+ * Generic CoAP resource handler implementation.
+ * 
  */
 public class GenericCoapResponseHandler implements CoapHandler
 {
@@ -76,16 +73,18 @@ public class GenericCoapResponseHandler implements CoapHandler
 		if (response != null) {
 			OptionSet options = response.getOptions();
 			
-			_Logger.info("Processing CoAP response. Options: " + options);
-			_Logger.info("Processing CoAP response. MID: " + response.advanced().getMID());
-			_Logger.info("Processing CoAP response. Token: " + response.advanced().getTokenString());
-			_Logger.info("Processing CoAP response. Code: " + response.getCode());
+			// for debugging only
+//			_Logger.finest("Processing CoAP response. Options: " + options);
+//			_Logger.finest("Processing CoAP response. MID: " + response.advanced().getMID());
+//			_Logger.finest("Processing CoAP response. Token: " + response.advanced().getTokenString());
+//			_Logger.finest("Processing CoAP response. Code: " + response.getCode());
+			
+			
+			// TODO: parse payload and notify listener
 			_Logger.info(" --> Payload: " + response.getResponseText());
 			
-			// the resource this response belongs to is not known here, so the
-			// payload is not converted; a typed handler does that
 			if (this.dataMsgListener != null) {
-				_Logger.fine("IDataMessageListener is set. Payload logged above.");
+				// TODO: send listener the response
 			}
 		} else {
 			_Logger.warning("No CoAP response to process. Response is null.");
