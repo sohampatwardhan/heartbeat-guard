@@ -531,19 +531,19 @@ public class DeviceDataManager implements IDataMessageListener
 		
 		this.humidityMaxTimePastThreshold =
 			configUtil.getInteger(
-				ConfigConst.GATEWAY_DEVICE, ConfigConst.HUMIDITY_MAX_TIME_PAST_THRESHOLD_KEY);
+				ConfigConst.GATEWAY_DEVICE, ConfigConst.HUMIDITY_MAX_TIME_PAST_THRESHOLD_KEY, 300);
 		
 		this.nominalHumiditySetting =
 			configUtil.getFloat(
-				ConfigConst.GATEWAY_DEVICE, ConfigConst.NOMINAL_HUMIDITY_SETTING_KEY);
+				ConfigConst.GATEWAY_DEVICE, ConfigConst.NOMINAL_HUMIDITY_SETTING_KEY, 40.0f);
 		
 		this.triggerHumidifierFloor =
 			configUtil.getFloat(
-				ConfigConst.GATEWAY_DEVICE, ConfigConst.TRIGGER_HUMIDIFIER_FLOOR_KEY);
+				ConfigConst.GATEWAY_DEVICE, ConfigConst.TRIGGER_HUMIDIFIER_FLOOR_KEY, 30.0f);
 		
 		this.triggerHumidifierCeiling =
 			configUtil.getFloat(
-				ConfigConst.GATEWAY_DEVICE, ConfigConst.TRIGGER_HUMIDIFIER_CEILING_KEY);
+				ConfigConst.GATEWAY_DEVICE, ConfigConst.TRIGGER_HUMIDIFIER_CEILING_KEY, 50.0f);
 		
 		if (this.humidityMaxTimePastThreshold < 10 || this.humidityMaxTimePastThreshold > 7200) {
 			this.humidityMaxTimePastThreshold = 300;
