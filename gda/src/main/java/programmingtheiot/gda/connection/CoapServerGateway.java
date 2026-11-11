@@ -11,8 +11,10 @@
 
 package programmingtheiot.gda.connection;
 
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Queue;
+import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -27,6 +29,7 @@ import org.eclipse.californium.elements.config.UdpConfig;
 
 import programmingtheiot.common.IDataMessageListener;
 import programmingtheiot.common.ResourceNameEnum;
+import programmingtheiot.gda.connection.handlers.GenericCoapResourceHandler;
 import programmingtheiot.gda.connection.handlers.GetActuatorCommandResourceHandler;
 import programmingtheiot.gda.connection.handlers.UpdateSystemPerformanceResourceHandler;
 import programmingtheiot.gda.connection.handlers.UpdateTelemetryResourceHandler;
@@ -265,9 +268,11 @@ public class CoapServerGateway
 	}
 	
 	/**
-	 * Creates the three handlers the CDA needs and registers them.
-	 * The actuator handler is also given to the listener so
-	 * {@code DeviceDataManager} can push a command out through OBSERVE.
+	 * Creates the three handlers the CDA needs and registers them, then
+	 * registers a {@link GenericCoapResourceHandler} for every other
+	 * {@link ResourceNameEnum} entry. The actuator handler is also given to
+	 * the listener so {@code DeviceDataManager} can push a command out
+	 * through OBSERVE.
 	 */
 	private void initDefaultResources()
 	{
@@ -298,6 +303,24 @@ public class CoapServerGateway
 		
 		addResource(
 			ResourceNameEnum.CDA_SYSTEM_PERF_MSG_RESOURCE, null, updateSystemPerformanceResourceHandler);
+		
+		// every other ResourceNameEnum entry gets a generic handler, so the
+		// whole enum shows up in discovery and answers a GET
+		Set<ResourceNameEnum> dedicated = EnumSet.of(
+			ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE,
+			ResourceNameEnum.CDA_SENSOR_MSG_RESOURCE,
+			ResourceNameEnum.CDA_SYSTEM_PERF_MSG_RESOURCE);
+		
+		for (ResourceNameEnum resource : ResourceNameEnum.values()) {
+			if (! dedicated.contains(resource)) {
+				GenericCoapResourceHandler genericResourceHandler =
+					new GenericCoapResourceHandler(resource);
+				
+				genericResourceHandler.setDataMessageListener(this.dataMsgListener);
+				
+				addResource(resource, null, genericResourceHandler);
+			}
+		}
 	}
 	
 	private void initServer(ResourceNameEnum ...resources)
