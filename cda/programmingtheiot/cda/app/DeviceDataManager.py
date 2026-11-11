@@ -318,8 +318,8 @@ class DeviceDataManager(IDataMessageListener):
 
 	def stopManager(self):
 		"""
-		Stops the system performance and sensor managers, then unsubscribes the MQTT client from the actuator
-		command topic and disconnects it.
+		Stops the system performance and sensor managers, then unsubscribes
+		the MQTT client from the actuator command topic and disconnects it.
 
 		The subscription itself is created in MqttClientConnector.onConnect.
 		It is removed here because the client uses a persistent session
