@@ -8,7 +8,7 @@ Java gateway for a small IoT system: it sits between a constrained device and, i
 
 The GDA is the middle tier. A Python Constrained Device App (CDA) collects sensor and system-performance data. This app receives that data, can hand an actuation command back, and is the place a cloud connection will attach. The CDA lives in a separate repository and is not modified here.
 
-**This branch is Lab Module 09.** It adds a CoAP client on top of the Lab 08 CoAP server and the Lab 07 MQTT client. The cloud connector is still a shell.
+**This branch is Lab Module 08.** It adds a CoAP server on top of the MQTT client from Lab 07. The CoAP client and the cloud connector are still shells.
 
 ```mermaid
 ---
@@ -35,11 +35,10 @@ flowchart LR
   - `PIOT/ConstrainedDevice/SensorMsg` accepts a sensor reading (PUT).
   - `PIOT/ConstrainedDevice/SystemPerfMsg` accepts a system-performance reading (PUT).
   - `PIOT/ConstrainedDevice/ActuatorCmd` returns the current command as JSON (GET) and can notify observers.
-- CoAP client, also Californium (Lab 09). Synchronous discovery, GET, PUT, POST, and DELETE, plus OBSERVE for sensor and system-performance resources. `DeviceDataManager` creates it when `enableCoapClient` is true.
 - JSON in and out through Gson (`DataUtil`).
-- One orchestration class, `DeviceDataManager`, owns the system-performance sampler, the MQTT client, the CoAP server, and the CoAP client. Each connection is created only when its `enable*` flag is true.
+- One orchestration class, `DeviceDataManager`, owns the system-performance sampler, the MQTT client, and the CoAP server. Each connection is created only when its `enable*` flag is true.
 
-Not on this branch: MQTT TLS and the humidity rule (Lab 10), and the cloud client (Lab 11). Optional DTLS for CoAP is not implemented.
+Not on this branch: the GDA's CoAP client (Lab 09), TLS and the humidity rule (Lab 10), and the cloud client (Lab 11). Optional DTLS for CoAP is not implemented.
 
 ## Getting started
 
@@ -63,8 +62,8 @@ A local MQTT broker on `localhost:1883` is required only if `enableMqttClient` i
 | 02 | System performance sampling | In `default` |
 | 05 | Data containers, JSON, `DeviceDataManager` | In `default` |
 | 07 | `MqttClientConnector` | In `default` |
-| 08 | CoAP server and resource handlers | Included |
-| 09 | CoAP client | This branch |
+| 08 | CoAP server and resource handlers | This branch |
+| 09 | CoAP client | Not started |
 | 10 | MQTT TLS, CDA subscriptions, humidity rule | Not started |
 | 11 | Cloud MQTT client | Not started |
 
@@ -133,52 +132,6 @@ sequenceDiagram
 
 The second diagram is the callback path. Nothing on this branch decides *when* to send a command. That rule is Lab 10. The handler and the registration are in place so the call has somewhere to go.
 
-## Lab 09: CoAP client
-
-`CoapClientConnector` implements `IRequestResponseClient` with one Californium `CoapClient`. The no-argument constructor reads `[Coap.GatewayService]`. A second constructor takes a host, a secure flag, and whether to send confirmed messages, so a test can point at the CDA instead of the host in the config file.
-
-Requests are synchronous. The method sets CON or NON, applies the timeout, and returns whether the response code was a success. A 4.04 is a failure, not a hang. GET payloads for the known sensor, system-performance, and actuator resources are parsed and passed to `DeviceDataManager`. PUT, POST, and DELETE responses are acknowledgements, so they are logged rather than parsed as a new reading. PUT and POST are sent as JSON (`application/json`). The card's sample used `text/plain` and left the content format as a choice. JSON matches the body these handlers exchange.
-
-OBSERVE stores the `CoapObserveRelation` so `stopObserver` can cancel it. A sensor resource uses `TelemetryObserverHandler`. A system-performance resource uses `SystemPerformanceObserverHandler`. Anything else uses `CoapClientObserverHandler`, which forwards the text. `GenericCoapResponseHandler` is the asynchronous callback. The request methods on this branch do not use it. They wait for the response instead, which is what the integration tests assert on.
-
-`enableCrypt` stays false. A `coaps` address is not configured with a certificate, so turning encryption on will not connect.
-
-```mermaid
----
-config:
-  layout: elk
----
-classDiagram
-  class CoapClientConnector
-  class IRequestResponseClient
-  class TelemetryObserverHandler
-  class SystemPerformanceObserverHandler
-  class CoapClientObserverHandler
-  class DeviceDataManager
-  CoapClientConnector ..|> IRequestResponseClient
-  CoapClientConnector --> TelemetryObserverHandler
-  CoapClientConnector --> SystemPerformanceObserverHandler
-  CoapClientConnector --> CoapClientObserverHandler
-  DeviceDataManager --> CoapClientConnector
-```
-
-```mermaid
----
-config:
-  layout: elk
----
-sequenceDiagram
-  participant D as DeviceDataManager
-  participant C as CoapClientConnector
-  participant S as CoAP server
-  D->>C: sendPutRequest SensorData
-  C->>S: PUT JSON
-  S-->>C: 2.04 Changed
-  C-->>D: true
-```
-
-The server in that diagram can be this GDA's own server, or the CDA when the three-argument constructor is used. The committed client uses `localhost:5683`, the same default as the server.
-
 ## Configuration flags
 
 Committed values in `config/PiotConfig.props`. Connection flags stay at the template defaults so a clone does not open a broker or a CoAP port unless you change them locally. Do not commit a machine-specific host or a flipped `enable*` flag.
@@ -187,7 +140,7 @@ Committed values in `config/PiotConfig.props`. Connection flags stay at the temp
 | --- | --- | --- | --- |
 | `enableMqttClient` | `GatewayDevice` | `True` | Creates `MqttClientConnector` |
 | `enableCoapServer` | `GatewayDevice` | `False` | Creates and starts `CoapServerGateway` |
-| `enableCoapClient` | `GatewayDevice` | `False` | Creates `CoapClientConnector`. It does not connect by itself. There is no start or stop method |
+| `enableCoapClient` | `GatewayDevice` | `False` | Unused until Lab 09 |
 | `enableCloudClient` | `GatewayDevice` | `False` | Unused until Lab 11 |
 | `enableSystemPerformance` | `GatewayDevice` | `True` | Samples CPU and memory |
 | `host`, `port` | `Coap.GatewayService` | `localhost`, `5683` | Read by later clients. The server itself listens on all interfaces, port 5683 |
@@ -202,15 +155,11 @@ Ran on this branch:
 
 - `mvn test -Dtest="programmingtheiot.unit.**.*Test"` — passed (36 tests). Same set CI runs in the `unit-tests` job.
 - A short CoAP check against a server started in-process: discovery listed `ActuatorCmd`, `SensorMsg`, and `SystemPerfMsg`; GET on system performance returned `2.05` and `GET successful.`; PUT of system-performance JSON and sensor JSON returned `2.04`; GET on the actuator resource returned JSON; POST returned `4.05`. The listener logged the parsed readings.
-- `CoapClientToServerConnectorTest` — passed. It starts its own `CoapServerGateway` and checks discovery.
-- The same in-process server, driven through `CoapClientConnector`: discovery succeeded, a confirmed PUT and a non-confirmed PUT returned success, GET of the actuator resource returned success, and GET of `GDA_MGMT_STATUS_MSG_RESOURCE` returned false with `4.04`. That last result is what the card says to expect. The GDA server does not host that resource.
-- `mvn test -Dtest="programmingtheiot.unit.**.*Test"` again after the client landed — passed (36 tests).
 
 Not run:
 
 - `CoapServerGatewayTest`. It sleeps about two minutes and catches every exception, so a green result would not prove much. The check above exercises the same discovery and GET path without the sleep.
-- `CoapClientConnectorTest` as a whole, including `testObserveSensorMsg`. Those tests expect a server that hosts the GDA management resources, or a running CDA for observe. Observe was not run. There is no CDA in this environment.
-- `testGetRequestCon` and the other methods aimed at `GDA_MGMT_STATUS_MSG_RESOURCE` assert success. They fail on purpose until something hosts that resource. The manual check above confirmed the client reports that 4.04 as a failure.
+- Anything that needs the CDA, a cloud account, or a CoAP client. Those are later labs.
 - The MQTT integration job needs a broker. It is unchanged from Lab 07 and was not re-run for this lab. CI still runs it on `labmodule*` branches.
 
 No unit test was excluded from CI. There was nothing to put back into the `-Dtest` filter.

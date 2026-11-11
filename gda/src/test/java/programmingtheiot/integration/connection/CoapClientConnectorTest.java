@@ -216,24 +216,4 @@ public class CoapClientConnectorTest
 		assertTrue(this.coapClient.sendDeleteRequest(ResourceNameEnum.GDA_MGMT_STATUS_CMD_RESOURCE, null, false, DEFAULT_TIMEOUT));
 	}
 	
-	/**
-	 * Observes the CDA's sensor resource. The CDA must be running as the
-	 * CoAP server, and the GDA's own CoAP server must not be holding port 5683.
-	 * The no-argument client uses the host in [Coap.GatewayService].
-	 */
-	@Test
-	public void testObserveSensorMsg()
-	{
-		assertTrue(this.coapClient.startObserver(ResourceNameEnum.CDA_SENSOR_MSG_RESOURCE, null, 0));
-		
-		try {
-			// let a few updates arrive from the CDA
-			Thread.sleep(30000L);
-		} catch (InterruptedException e) {
-			// ignore
-		}
-		
-		assertTrue(this.coapClient.stopObserver(ResourceNameEnum.CDA_SENSOR_MSG_RESOURCE, null, DEFAULT_TIMEOUT));
-	}
-	
 }
