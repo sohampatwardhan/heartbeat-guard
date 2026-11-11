@@ -31,14 +31,15 @@ flowchart LR
 
 - Java 11, built with Maven. GitHub Actions runs the unit tests on Temurin 21, and a second job runs the MQTT integration tests against Mosquitto.
 - MQTT with Eclipse Paho: connect, publish, subscribe, and the callback path into `DeviceDataManager` (Lab 07).
-- CoAP server with Eclipse Californium 3.14 (Lab 08). The server hosts three resources for the CDA:
+- CoAP server with Eclipse Californium 3.14 (Lab 08). Every `ResourceNameEnum` entry is a resource. Three of them have their own handler for the CDA:
   - `PIOT/ConstrainedDevice/SensorMsg` accepts a sensor reading (PUT).
   - `PIOT/ConstrainedDevice/SystemPerfMsg` accepts a system-performance reading (PUT).
   - `PIOT/ConstrainedDevice/ActuatorCmd` returns the current command as JSON (GET) and can notify observers.
+  - The other twelve use `GenericCoapResourceHandler`, which answers GET with `GET successful.` and the other methods with 4.05.
 - JSON in and out through Gson (`DataUtil`).
 - One orchestration class, `DeviceDataManager`, owns the system-performance sampler, the MQTT client, and the CoAP server. Each connection is created only when its `enable*` flag is true.
 
-Not on this branch: the GDA's CoAP client (Lab 09), TLS and the humidity rule (Lab 10), and the cloud client (Lab 11). Optional DTLS for CoAP is not implemented.
+Not on this repository: a GDA CoAP client. The CoAP client is on the CDA (Lab 09). Not on this branch: TLS and the humidity rule (Lab 10), and the cloud client (Lab 11). Optional DTLS for CoAP is not implemented.
 
 ## Getting started
 
@@ -63,7 +64,7 @@ A local MQTT broker on `localhost:1883` is required only if `enableMqttClient` i
 | 05 | Data containers, JSON, `DeviceDataManager` | In `default` |
 | 07 | `MqttClientConnector` | In `default` |
 | 08 | CoAP server and resource handlers | This branch |
-| 09 | CoAP client | Not started |
+| 09 | CoAP client | CDA only. The CDA's client talks to this server |
 | 10 | MQTT TLS, CDA subscriptions, humidity rule | Not started |
 | 11 | Cloud MQTT client | Not started |
 
@@ -73,9 +74,9 @@ Labs 03, 04, and 06 do not change the GDA.
 
 `CoapServerGateway` is an adapter around Californium's `CoapServer`. It does not subclass it. The constructor builds the resource tree. `startServer()` and `stopServer()` delegate to the library. `stopServer()` also calls `destroy()` and rebuilds the tree, because `stop()` alone leaves Californium threads running.
 
-A name such as `PIOT/ConstrainedDevice/SensorMsg` is three resources. `createAndAddResourceChain` walks that path and reuses a parent that already exists, so the three handlers share `PIOT/ConstrainedDevice`.
+A name such as `PIOT/ConstrainedDevice/SensorMsg` is three resources. `createAndAddResourceChain` walks that path and reuses a parent that already exists, so every handler under the CDA shares `PIOT/ConstrainedDevice`. After the three dedicated handlers, `initDefaultResources()` loops over `ResourceNameEnum.values()` and registers a `GenericCoapResourceHandler` for each remaining entry, so discovery lists the whole enum. Californium rejects `/` in a resource name, so each handler is created with the last segment of its path.
 
-The server listens on Californium's default endpoint, all interfaces, UDP port 5683. The committed `host` under `[Coap.GatewayService]` stays `localhost`. Binding only to `127.0.0.1` would miss a client that resolves `localhost` to IPv6.
+`initServer()` binds one UDP endpoint to the `host` and `port` under `[Coap.GatewayService]`, committed as `127.0.0.1:5683`. The card uses `127.0.0.1` rather than `localhost`, because on macOS `localhost` can resolve to IPv6 only and an IPv4 client is then refused.
 
 ```mermaid
 ---
@@ -88,11 +89,13 @@ classDiagram
   class UpdateTelemetryResourceHandler
   class UpdateSystemPerformanceResourceHandler
   class GetActuatorCommandResourceHandler
+  class GenericCoapResourceHandler
   class IActuatorDataListener
   DeviceDataManager --> CoapServerGateway
   CoapServerGateway --> UpdateTelemetryResourceHandler
   CoapServerGateway --> UpdateSystemPerformanceResourceHandler
   CoapServerGateway --> GetActuatorCommandResourceHandler
+  CoapServerGateway --> GenericCoapResourceHandler : 12 other paths
   GetActuatorCommandResourceHandler ..|> IActuatorDataListener
   DeviceDataManager --> IActuatorDataListener
 ```
@@ -143,7 +146,7 @@ Committed values in `config/PiotConfig.props`. Connection flags stay at the temp
 | `enableCoapClient` | `GatewayDevice` | `False` | Unused until Lab 09 |
 | `enableCloudClient` | `GatewayDevice` | `False` | Unused until Lab 11 |
 | `enableSystemPerformance` | `GatewayDevice` | `True` | Samples CPU and memory |
-| `host`, `port` | `Coap.GatewayService` | `localhost`, `5683` | Read by later clients. The server itself listens on all interfaces, port 5683 |
+| `host`, `port` | `Coap.GatewayService` | `127.0.0.1`, `5683` | The address the CoAP server binds |
 | `host`, `port` | `Mqtt.GatewayService` | `localhost`, `1883` | Local broker. `enableCrypt` is `False` |
 | `credFile`, `certFile` | each connection section | paths under `./cred` and `./cert` | Files are gitignored. Not present in this clone |
 
@@ -154,12 +157,13 @@ Californium writes `Californium3.properties` into the working directory when the
 Ran on this branch:
 
 - `mvn test -Dtest="programmingtheiot.unit.**.*Test"` — passed (36 tests). Same set CI runs in the `unit-tests` job.
-- A short CoAP check against a server started in-process: discovery listed `ActuatorCmd`, `SensorMsg`, and `SystemPerfMsg`; GET on system performance returned `2.05` and `GET successful.`; PUT of system-performance JSON and sensor JSON returned `2.04`; GET on the actuator resource returned JSON; POST returned `4.05`. The listener logged the parsed readings.
+- `mvn test -Dtest=CoapServerGatewayTest` — passed (about 125 seconds). Its discovery logged a `WebLink` for every `ResourceNameEnum` path. While it slept, `aiocoap-client` (standing in for the Californium tools client) sent discovery, GET on `SensorMsg`, `SystemPerfMsg`, `ActuatorCmd` and `GatewayDevice/MgmtStatusMsg` (2.05), PUT of sensor and system-performance JSON (2.04), and POST (4.05).
+- The CDA's `test_CoapClientConnector` (Lab 09) against `GatewayDeviceApp` with `enableCoapServer = True`: discovery, GET, PUT, POST, DELETE in CON and NON, and OBSERVE of `ActuatorCmd`. All 10 tests passed.
 
 Not run:
 
-- `CoapServerGatewayTest`. It sleeps about two minutes and catches every exception, so a green result would not prove much. The check above exercises the same discovery and GET path without the sleep.
-- Anything that needs the CDA, a cloud account, or a CoAP client. Those are later labs.
+- The Californium tools `cf-client`. `aiocoap-client` sends the same requests.
+- Anything that needs a cloud account. That is a later lab.
 - The MQTT integration job needs a broker. It is unchanged from Lab 07 and was not re-run for this lab. CI still runs it on `labmodule*` branches.
 
 No unit test was excluded from CI. There was nothing to put back into the `-Dtest` filter.

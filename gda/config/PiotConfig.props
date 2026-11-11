@@ -56,7 +56,9 @@ useAsyncClient = False
 [Coap.GatewayService]
 credFile       = ./cred/PiotCoapCred.props
 certFile       = ./cert/PiotCoapLocalCertFile.pem
-host           = localhost
+# 127.0.0.1 rather than localhost: on macOS localhost can resolve to IPv6
+# only, and an IPv4 CoAP client is then refused (PIOT-GDA-08-001)
+host           = 127.0.0.1
 port           = 5683
 securePort     = 5684
 enableAuth     = False

@@ -11,6 +11,9 @@
 
 package programmingtheiot.gda.connection;
 
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.UnknownHostException;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Queue;
@@ -22,11 +25,15 @@ import java.util.logging.Logger;
 import org.eclipse.californium.core.CoapResource;
 import org.eclipse.californium.core.CoapServer;
 import org.eclipse.californium.core.config.CoapConfig;
+import org.eclipse.californium.core.network.CoapEndpoint;
 import org.eclipse.californium.core.network.Endpoint;
 import org.eclipse.californium.core.network.interceptors.MessageTracer;
 import org.eclipse.californium.core.server.resources.Resource;
+import org.eclipse.californium.elements.config.Configuration;
 import org.eclipse.californium.elements.config.UdpConfig;
 
+import programmingtheiot.common.ConfigConst;
+import programmingtheiot.common.ConfigUtil;
 import programmingtheiot.common.IDataMessageListener;
 import programmingtheiot.common.ResourceNameEnum;
 import programmingtheiot.gda.connection.handlers.GenericCoapResourceHandler;
@@ -39,10 +46,12 @@ import programmingtheiot.gda.connection.handlers.UpdateTelemetryResourceHandler;
  * <p>
  * The server hosts the resource tree the CDA uses: sensor and system
  * performance updates arrive as PUT, and actuation commands leave as GET
- * (including OBSERVE) on the actuator-command resource. The server listens
- * on Californium's default endpoint, all interfaces at port 5683, so a
- * client using {@code localhost} or {@code 127.0.0.1} can both reach it.
- * The host in the config file is left unchanged for that reason.
+ * (including OBSERVE) on the actuator-command resource. The server binds
+ * one UDP endpoint to the {@code host} and {@code port} in
+ * {@code [Coap.GatewayService]} (committed as {@code 127.0.0.1:5683}).
+ * {@code 127.0.0.1} rather than {@code localhost}, because on macOS
+ * {@code localhost} can resolve to IPv6 only and an IPv4 client is then
+ * refused.
  */
 public class CoapServerGateway
 {
@@ -323,9 +332,39 @@ public class CoapServerGateway
 		}
 	}
 	
+	/**
+	 * Creates the Californium server with one endpoint bound to the
+	 * configured host and port, then registers the resources. If the host
+	 * can't be resolved, Californium's default endpoint (all interfaces,
+	 * port 5683) is used instead.
+	 */
 	private void initServer(ResourceNameEnum ...resources)
 	{
+		ConfigUtil configUtil = ConfigUtil.getInstance();
+		
+		String host = configUtil.getProperty(
+			ConfigConst.COAP_GATEWAY_SERVICE, ConfigConst.HOST_KEY, ConfigConst.DEFAULT_HOST);
+		
+		int port = configUtil.getInteger(
+			ConfigConst.COAP_GATEWAY_SERVICE, ConfigConst.PORT_KEY, ConfigConst.DEFAULT_COAP_PORT);
+		
 		this.coapServer = new CoapServer();
+		
+		try {
+			InetSocketAddress bindAddr = new InetSocketAddress(InetAddress.getByName(host), port);
+			
+			CoapEndpoint endpoint =
+				new CoapEndpoint.Builder()
+					.setInetSocketAddress(bindAddr)
+					.setConfiguration(Configuration.getStandard())
+					.build();
+			
+			this.coapServer.addEndpoint(endpoint);
+			
+			_Logger.info("CoAP server endpoint: " + bindAddr);
+		} catch (UnknownHostException e) {
+			_Logger.warning("Can't resolve CoAP host " + host + ". Using the default endpoint.");
+		}
 		
 		initDefaultResources();
 	}
