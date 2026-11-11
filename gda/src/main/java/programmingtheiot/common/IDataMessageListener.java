@@ -72,8 +72,10 @@ public interface IDataMessageListener
 	/**
 	 * Sets the actuator data listener.
 	 * 
-	 * @param name
-	 * @param listener
+	 * @param name The name of the actuator the listener is for. Can be null
+	 * when one listener handles every actuator.
+	 * @param listener The listener that receives new ActuatorData, such as
+	 * the CoAP actuator-command resource handler.
 	 */
 	public void setActuatorDataListener(String name, IActuatorDataListener listener);
 	

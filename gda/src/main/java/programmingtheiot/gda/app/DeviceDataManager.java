@@ -37,8 +37,9 @@ import programmingtheiot.gda.connection.SmtpClientConnector;
 import programmingtheiot.gda.system.SystemPerformanceManager;
 
 /**
- * Central data hub for the GDA. Owns the SystemPerformanceManager and the
- * MQTT client (MqttClientConnector), and in later labs the CoAP, cloud and
+ * Central data hub for the GDA. Owns the SystemPerformanceManager, the
+ * MQTT client (MqttClientConnector), and the CoAP server
+ * (CoapServerGateway). Later labs add the CoAP client, cloud, and
  * persistence connections.
  * <p>
  * Implements IDataMessageListener – each manager and connection sends its
@@ -283,7 +284,8 @@ public class DeviceDataManager implements IDataMessageListener
 	 * Starts the manager and everything it owns (each only if enabled). The
 	 * MQTT client connects to the broker and subscribes to the GDA management
 	 * status topic and the CDA's actuator response, sensor and system
-	 * performance topics, then the SystemPerformanceManager starts.
+	 * performance topics, then the SystemPerformanceManager starts. When
+	 * the CoAP server is enabled it is started as well.
 	 *
 	 */
 	public void startManager()
@@ -310,13 +312,22 @@ public class DeviceDataManager implements IDataMessageListener
 			this.sysPerfMgr.startManager();
 		}
 
-		// TODO: connect the cloud client and start the CoAP server (Labs 08, 10)
+		if (this.enableCoapServer && this.coapServer != null) {
+			if (this.coapServer.startServer()) {
+				_Logger.info("CoAP server started.");
+			} else {
+				_Logger.severe("Failed to start CoAP server. Check log file for details.");
+			}
+		}
+
+		// TODO: connect the cloud client (Lab Module 11)
 	}
 	
 	/**
 	 * Stops the manager and everything it owns (each only if enabled). The
 	 * SystemPerformanceManager stops first, then the MQTT client unsubscribes
 	 * from the topics subscribed to in {@link #startManager()} and disconnects.
+	 * When the CoAP server is enabled it is stopped as well.
 	 *
 	 */
 	public void stopManager()
@@ -341,7 +352,15 @@ public class DeviceDataManager implements IDataMessageListener
 			}
 		}
 
-		// TODO: disconnect the cloud client and stop the CoAP server (Labs 08, 10)
+		if (this.enableCoapServer && this.coapServer != null) {
+			if (this.coapServer.stopServer()) {
+				_Logger.info("CoAP server stopped.");
+			} else {
+				_Logger.severe("Failed to stop CoAP server. Check log file for details.");
+			}
+		}
+
+		// TODO: disconnect the cloud client (Lab Module 11)
 	}
 
 	
@@ -376,7 +395,7 @@ public class DeviceDataManager implements IDataMessageListener
 		}
 		
 		if (this.enableCoapServer) {
-			// TODO: implement this in Lab Module 8
+			this.coapServer = new CoapServerGateway(this);
 		}
 		
 		if (this.enableCloudClient) {
@@ -389,15 +408,30 @@ public class DeviceDataManager implements IDataMessageListener
 	}
 	
 	/**
-	 * Analyzes an actuator response from the CDA. Empty for now – it will
-	 * publish back to the CDA over MQTT or CoAP in Part 03.
+	 * Passes an actuation command to the registered
+	 * {@link IActuatorDataListener}, which is the CoAP resource the CDA
+	 * observes. A response (the CDA reporting the result) is not pushed
+	 * back out. Lab Module 10 adds the analysis that decides when to call
+	 * this.
 	 * 
 	 * @param resourceName The resource the data came from.
-	 * @param data The ActuatorData.
+	 * @param data The ActuatorData. A command has the response flag clear.
 	 */
 	private void handleIncomingDataAnalysis(ResourceNameEnum resourceName, ActuatorData data)
 	{
-		_Logger.fine("Analyzing incoming actuator data: " + data);
+		if (data == null) {
+			return;
+		}
+		
+		_Logger.info("Analyzing incoming actuator data: " + data.getName());
+		
+		if (data.isResponseFlagEnabled()) {
+			// the CDA is reporting a result; nothing to push back out
+		} else {
+			if (this.actuatorDataListener != null) {
+				this.actuatorDataListener.onActuatorDataUpdate(data);
+			}
+		}
 	}
 	
 	/**
