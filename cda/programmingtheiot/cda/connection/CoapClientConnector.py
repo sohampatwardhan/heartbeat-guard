@@ -287,8 +287,12 @@ class CoapClientConnector(IRequestResponseClient):
 			observeClient = HelperClient(server = (self.host, self.port))
 			self.observeClients[resource] = observeClient
 
+			# HelperClient.observe() sends no token unless one is passed. The
+			# server keys the observation by token, and the RST in
+			# stopObserver() echoes it.
 			observeClient.observe( \
-				path = resourcePath, callback = observeActuatorCmdHandler.handleActuatorResponse)
+				path = resourcePath, callback = observeActuatorCmdHandler.handleActuatorResponse, \
+				token = generate_random_token(2))
 
 			logging.info("Started OBSERVE on path: %s", resourcePath)
 			return True
