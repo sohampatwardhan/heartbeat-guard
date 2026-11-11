@@ -44,7 +44,10 @@ enableEmulator   = False
 enableSenseHAT   = False
 enableMqttClient = True
 enableCoapServer = False
-enableCoapClient = True
+# Leave the CoAP client off unless the GDA's CoAP server is running.
+# DeviceDataManager PUTs every reading through it, and that call waits
+# for a response.
+enableCoapClient = False
 enableSystemPerformance = True
 enableSensing    = True
 enableSimulator  = True

@@ -11,6 +11,9 @@
 # 
 
 import logging
+import ssl
+import traceback
+
 import paho.mqtt.client as mqttClient
 
 import programmingtheiot.common.ConfigConst as ConfigConst
@@ -20,6 +23,8 @@ from programmingtheiot.common.IDataMessageListener import IDataMessageListener
 from programmingtheiot.common.ResourceNameEnum import ResourceNameEnum
 
 from programmingtheiot.cda.connection.IPubSubClient import IPubSubClient
+
+from programmingtheiot.data.DataUtil import DataUtil
 
 class MqttClientConnector(IPubSubClient):
 	"""
@@ -68,6 +73,21 @@ class MqttClientConnector(IPubSubClient):
 			self.configUtil.getInteger( \
 				section = ConfigConst.MQTT_GATEWAY_SERVICE, key = ConfigConst.DEFAULT_QOS_KEY, defaultVal = ConfigConst.DEFAULT_QOS)
 
+		# encryption stays off unless enableCrypt is set. The certificate
+		# file is the broker's CA (ca.crt). enableInsecureTLS skips
+		# verification and is only for troubleshooting.
+		self.enableEncryption = \
+			self.configUtil.getBoolean( \
+				ConfigConst.MQTT_GATEWAY_SERVICE, ConfigConst.ENABLE_CRYPT_KEY)
+
+		self.enableInsecureTLS = \
+			self.configUtil.getBoolean( \
+				ConfigConst.MQTT_GATEWAY_SERVICE, ConfigConst.ENABLE_INSECURE_TLS_KEY)
+
+		self.pemFileName = \
+			self.configUtil.getProperty( \
+				ConfigConst.MQTT_GATEWAY_SERVICE, ConfigConst.CERT_FILE_KEY)
+
 		# a clientID passed in by the caller (such as a test) takes precedence,
 		# then the configured deviceLocationID, then DEFAULT_CLIENT_ID; the ID
 		# must be non-empty, since connectClient() sets clean_session to False
@@ -90,7 +110,9 @@ class MqttClientConnector(IPubSubClient):
 		"""
 		Creates the paho-mqtt client on the first call, then connects to the
 		broker and starts the network loop thread if not already connected.
-		The broker confirms the connection later, through onConnect().
+		When enableCrypt is true, TLS is configured and the port switches to
+		securePort. A failed TLS setup keeps the unencrypted port. The broker
+		confirms the connection later, through onConnect().
 
 		@return True if the connect request was sent to the broker; False if
 		the client is already connected or the broker can't be reached.
@@ -102,6 +124,39 @@ class MqttClientConnector(IPubSubClient):
 				mqttClient.Client( \
 					callback_api_version = mqttClient.CallbackAPIVersion.VERSION2, \
 					client_id = self.clientID, clean_session = False)
+
+			try:
+				if self.enableEncryption:
+					logging.info("Enabling TLS encryption...")
+
+					securePort = \
+						self.configUtil.getInteger( \
+							ConfigConst.MQTT_GATEWAY_SERVICE, ConfigConst.SECURE_PORT_KEY, ConfigConst.DEFAULT_MQTT_SECURE_PORT)
+
+					logging.info("Server cert: %s", self.pemFileName)
+
+					if self.enableInsecureTLS:
+						logging.warning("Insecure TLS enabled - skipping server cert verification.")
+
+						self.mqttClient.tls_set( \
+							self.pemFileName, tls_version = ssl.PROTOCOL_TLS, \
+							cert_reqs = ssl.CERT_NONE, ciphers = None)
+
+						self.mqttClient.tls_insecure_set(True)
+					else:
+						logging.info("TLS enabled with server cert verification via CA: %s", self.pemFileName)
+
+						self.mqttClient.tls_set( \
+							ca_certs = self.pemFileName, \
+							tls_version = ssl.PROTOCOL_TLS)
+
+					# switch to the secure port only once TLS is configured, so a
+					# failed TLS setup falls back to the unencrypted port
+					self.port = securePort
+
+			except Exception as e:
+				logging.warning("Failed to enable TLS encryption. Using unencrypted connection on port: " + str(self.port))
+				traceback.print_exception(type(e), e, e.__traceback__)
 
 			self.mqttClient.on_connect = self.onConnect
 			self.mqttClient.on_disconnect = self.onDisconnect
@@ -116,7 +171,8 @@ class MqttClientConnector(IPubSubClient):
 		logging.info('MQTT client connecting to broker at host: ' + self.host)
 
 		# connect() raises an OSError (such as ConnectionRefusedError) when the
-		# broker is down or unreachable
+		# broker is down or unreachable. A failed TLS handshake raises
+		# ssl.SSLError, which is an OSError, and is logged here too.
 		try:
 			self.mqttClient.connect(self.host, self.port, self.keepAlive)
 		except OSError as e:
@@ -158,7 +214,10 @@ class MqttClientConnector(IPubSubClient):
 	def onConnect(self, client, userdata, flags, reason_code, properties):
 		"""
 		Called by the paho-mqtt network thread when the broker's CONNACK
-		arrives. Logs whether the broker accepted the connection.
+		arrives. On success, subscribes to the actuator command topic and
+		routes those messages to onActuatorCommandMessage. Subscribing here
+		means the subscription is sent only after the broker accepts the
+		connection, and it is sent again after every reconnect.
 
 		@param client The paho-mqtt client that connected.
 		@param userdata The user data set on the client (not used).
@@ -172,7 +231,14 @@ class MqttClientConnector(IPubSubClient):
 
 			return
 
-		logging.info('MQTT client connected to broker: ' + str(client))
+		logging.info('[Callback] Connected to MQTT broker. Result code: ' + str(reason_code))
+
+		self.mqttClient.subscribe( \
+			topic = ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE.value, qos = self.defaultQos)
+
+		self.mqttClient.message_callback_add( \
+			sub = ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE.value, \
+			callback = self.onActuatorCommandMessage)
 
 	def onDisconnect(self, client, userdata, flags, reason_code, properties):
 		"""
@@ -239,32 +305,40 @@ class MqttClientConnector(IPubSubClient):
 
 	def onActuatorCommandMessage(self, client, userdata, msg):
 		"""
-		This callback is defined as a convenience, but does not
-		need to be used and can be ignored.
-		
-		It's simply an example for how you can create your own
-		custom callback for incoming messages from a specific
-		topic subscription (such as for actuator commands).
-		
-		@param client The client reference context.
-		@param userdata The user reference context.
-		@param msg The message context, including the embedded payload.
+		Called on the paho network thread when a message arrives on the
+		actuator command topic. Converts the JSON payload to ActuatorData
+		and passes it to the listener, which runs the command.
+
+		@param client The paho-mqtt client that received the message.
+		@param userdata The user data set on the client (not used).
+		@param msg The MQTTMessage, with the topic and the JSON payload.
 		"""
-		pass
+		logging.info('[Callback] Actuator command message received. Topic: %s.', msg.topic)
+
+		if self.dataMsgListener:
+			try:
+				# the GDA and the CDA both encode this payload as UTF-8 JSON
+				actuatorData = DataUtil().jsonToActuatorData(msg.payload.decode('utf-8'))
+
+				self.dataMsgListener.handleActuatorCommandMessage(data = actuatorData)
+			except Exception:
+				logging.exception("Failed to convert incoming actuation command payload to ActuatorData: ")
 	
 	def publishMessage(self, resource: ResourceNameEnum = None, msg: str = None, qos: int = ConfigConst.DEFAULT_QOS) -> bool:
 		"""
-		Publishes a message to the resource's topic, then waits up to
-		ConfigConst.DEFAULT_TIMEOUT seconds for the publish to complete
-		(sent for QoS 0, PUBACK for QoS 1, PUBCOMP for QoS 2).
+		Publishes a message to the resource's topic and returns once paho
+		has queued it. It does not wait for the broker's acknowledgement.
+		onActuatorCommandMessage runs on the paho network thread, and an
+		actuation response is published from that same thread. Waiting
+		there for QoS 1 or 2 would deadlock the network loop.
 
 		@param resource The topic to publish to.
 		@param msg The message payload.
 		@param qos The QoS level (0 - 2); any other value falls back to
 		ConfigConst.DEFAULT_QOS.
-		@return bool True if the publish completed; False if the topic or
-		message is missing, the client was never created, or the publish
-		failed or timed out.
+		@return bool True if the message was queued; False if the topic or
+		message is missing, the client was never created, or paho rejected
+		the publish. True does not mean the broker has acknowledged it.
 		"""
 		if not resource:
 			logging.warning('No topic specified. Cannot publish message.')
@@ -281,21 +355,11 @@ class MqttClientConnector(IPubSubClient):
 			logging.warning('MQTT client not yet initialized. Cannot publish message to topic: ' + resource.value)
 			return False
 
+		# queued, not acknowledged. Safe to call from a paho callback.
 		msgInfo = self.mqttClient.publish(topic = resource.value, payload = msg, qos = qos)
 
 		if msgInfo.rc != mqttClient.MQTT_ERR_SUCCESS:
 			logging.warning('Failed to publish message to topic: %s. %s', resource.value, mqttClient.error_string(msgInfo.rc))
-			return False
-
-		# the timeout keeps an unreachable broker from blocking the caller forever
-		try:
-			msgInfo.wait_for_publish(timeout = ConfigConst.DEFAULT_TIMEOUT)
-		except (RuntimeError, ValueError) as e:
-			logging.warning('Failed to publish message to topic: %s. %s', resource.value, e)
-			return False
-
-		if not msgInfo.is_published():
-			logging.warning('Timed out waiting for publish to complete on topic: ' + resource.value)
 			return False
 
 		return True

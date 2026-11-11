@@ -248,6 +248,8 @@ CERT_FILE_KEY        = 'certFile'
 CRED_FILE_KEY        = 'credFile'
 ENABLE_AUTH_KEY      = 'enableAuth'
 ENABLE_CRYPT_KEY     = 'enableCrypt'
+# troubleshooting only: encrypted, but the server certificate is not checked
+ENABLE_INSECURE_TLS_KEY = 'enableInsecureTLS'
 ENABLE_SIMULATOR_KEY = 'enableSimulator'
 ENABLE_EMULATOR_KEY  = 'enableEmulator'
 ENABLE_SENSE_HAT_KEY = 'enableSenseHAT'
