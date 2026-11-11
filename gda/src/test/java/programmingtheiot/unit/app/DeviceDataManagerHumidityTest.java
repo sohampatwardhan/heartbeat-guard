@@ -14,9 +14,11 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.junit.Before;
 import org.junit.Test;
 
 import programmingtheiot.common.ConfigConst;
+import programmingtheiot.common.ConfigUtil;
 import programmingtheiot.common.IActuatorDataListener;
 import programmingtheiot.common.ResourceNameEnum;
 import programmingtheiot.data.ActuatorData;
@@ -32,6 +34,18 @@ import programmingtheiot.gda.app.DeviceDataManager;
  */
 public class DeviceDataManagerHumidityTest
 {
+	/**
+	 * Loads the committed PiotConfig.props again. ConfigUtilCustomTest
+	 * points the shared ConfigUtil at a test file without the humidity
+	 * keys, and Surefire may run that class first in the same JVM.
+	 */
+	@Before
+	public void setUp()
+	{
+		System.clearProperty(ConfigConst.CONFIG_FILE_KEY);
+		ConfigUtil.getInstance().reloadConfig();
+	}
+	
 	/**
 	 * ON is sent only after a second low reading past the time threshold.
 	 * A later reading above the floor but below nominal must not send OFF.
