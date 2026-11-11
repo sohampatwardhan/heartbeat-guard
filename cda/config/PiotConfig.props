@@ -27,7 +27,9 @@ enableCrypt    = False
 [Coap.GatewayService]
 credFile       = ./cred/PiotCoapCred.props
 certFile       = ./cert/PiotCoapLocalCertFile.pem
-host           = localhost
+# 127.0.0.1 rather than localhost: on some systems localhost resolves to
+# IPv6 only, and an IPv4 CoAP client is then refused.
+host           = 127.0.0.1
 port           = 5683
 securePort     = 5684
 enableAuth     = False
@@ -42,7 +44,7 @@ enableEmulator   = False
 enableSenseHAT   = False
 enableMqttClient = True
 enableCoapServer = False
-enableCoapClient = False
+enableCoapClient = True
 enableSystemPerformance = True
 enableSensing    = True
 enableSimulator  = True
