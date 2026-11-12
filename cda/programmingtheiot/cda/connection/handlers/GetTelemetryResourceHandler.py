@@ -31,8 +31,18 @@ class GetTelemetryResourceHandler(ITelemetryDataListener):
 	"""
 
 	def __init__(self):
+		"""
+		Constructor for GetTelemetryResourceHandler. Not implemented,
+		as the CDA runs no CoAP server.
+		"""
 		pass
 		
 	def onSensorDataUpdate(self, data: SensorData = None) -> bool:
+		"""
+		Called when new sensor data is available. Not implemented.
+		
+		@param data The latest SensorData.
+		@return bool True on success (always None here, as it is a shell).
+		"""
 		pass
 	

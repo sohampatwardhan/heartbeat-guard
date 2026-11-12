@@ -21,11 +21,26 @@ class PressureI2cSensorAdapterTask():
 	"""
 
 	def __init__(self):
+		"""
+		Constructor for PressureI2cSensorAdapterTask. Not implemented: it
+		is for reading a real I2C pressure sensor, and this CDA uses the
+		emulator instead.
+		"""
 		pass
 	
 	def generateTelemetry(self) -> SensorData:
+		"""
+		Reads the sensor and returns a SensorData. Not implemented.
+		
+		@return SensorData The new reading (always None here, as it is a shell).
+		"""
 		pass
 	
 	def getTelemetryValue(self) -> float:
+		"""
+		Returns the latest sensor value. Not implemented.
+		
+		@return float The latest value (always None here, as it is a shell).
+		"""
 		pass
 	

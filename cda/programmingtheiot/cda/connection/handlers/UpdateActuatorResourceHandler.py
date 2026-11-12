@@ -28,5 +28,11 @@ class UpdateActuatorResourceHandler():
 	"""
 
 	def __init__(self, dataMsgListener: IDataMessageListener = None):
+		"""
+		Constructor for UpdateActuatorResourceHandler. Not implemented,
+		as the CDA runs no CoAP server.
+		
+		@param dataMsgListener The listener for incoming actuator commands (not used).
+		"""
 		pass
 		

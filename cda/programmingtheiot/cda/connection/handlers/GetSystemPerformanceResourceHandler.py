@@ -31,8 +31,19 @@ class GetSystemPerformanceResourceHandler(ITelemetryDataListener):
 	"""
 
 	def __init__(self):
+		"""
+		Constructor for GetSystemPerformanceResourceHandler. Not
+		implemented, as the CDA runs no CoAP server.
+		"""
 		pass
 		
 	def onSystemPerformanceDataUpdate(self, data: SystemPerformanceData) -> bool:
+		"""
+		Called when new system performance data is available. Not
+		implemented.
+		
+		@param data The latest SystemPerformanceData.
+		@return bool True on success (always None here, as it is a shell).
+		"""
 		pass
 	

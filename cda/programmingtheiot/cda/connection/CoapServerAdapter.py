@@ -35,16 +35,41 @@ class CoapServerAdapter():
 	"""
 	
 	def __init__(self, dataMsgListener = None):
+		"""
+		Constructor for CoapServerAdapter. Not implemented: the CoAP
+		server runs on the GDA (Lab Module 08), so this stays a shell.
+		
+		@param dataMsgListener The listener for incoming data (not used).
+		"""
 		pass
 		
 	def addResource(self, resourcePath: ResourceNameEnum = None, endName: str = None, resource = None):
+		"""
+		Adds a resource handler to the server. Not implemented.
+		
+		@param resourcePath The resource path to register.
+		@param endName An optional name appended to the resource path.
+		@param resource The resource handler to register.
+		"""
 		pass
 				
 	def startServer(self):
+		"""
+		Starts the CoAP server. Not implemented.
+		"""
 		pass
 	
 	def stopServer(self):
+		"""
+		Stops the CoAP server. Not implemented.
+		"""
 		pass
 	
 	def setDataMessageListener(self, listener: IDataMessageListener = None) -> bool:
+		"""
+		Sets the listener for incoming data. Not implemented.
+		
+		@param listener The IDataMessageListener to use.
+		@return bool True on success (always None here, as it is a shell).
+		"""
 		pass
