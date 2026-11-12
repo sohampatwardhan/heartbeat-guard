@@ -96,6 +96,12 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 	private final ExecutorService callbackExecutor =
 		Executors.newSingleThreadExecutor(new ThreadFactory()
 		{
+			/**
+			 * Creates the daemon thread that runs the MQTT callback tasks.
+			 * 
+			 * @param runnable The work for the thread.
+			 * @return Thread The new daemon thread.
+			 */
 			@Override
 			public Thread newThread(Runnable runnable)
 			{
@@ -932,6 +938,9 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 			// may publish, and a synchronous publish waits on this same thread.
 			dispatchFromCallback(new Runnable()
 			{
+				/**
+				 * Converts the payload and passes it to the data message listener.
+				 */
 				@Override
 				public void run()
 				{
@@ -984,6 +993,9 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 			
 			dispatchFromCallback(new Runnable()
 			{
+				/**
+				 * Converts the payload and passes it to the data message listener.
+				 */
 				@Override
 				public void run()
 				{
@@ -1036,6 +1048,9 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 			
 			dispatchFromCallback(new Runnable()
 			{
+				/**
+				 * Converts the payload and passes it to the data message listener.
+				 */
 				@Override
 				public void run()
 				{
@@ -1086,6 +1101,10 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 	{
 		this.callbackExecutor.execute(new Runnable()
 		{
+			/**
+			 * Runs the task and logs any exception, so one failed message
+			 * doesn't stop the executor.
+			 */
 			@Override
 			public void run()
 			{

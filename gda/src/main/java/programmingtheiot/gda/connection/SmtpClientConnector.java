@@ -36,7 +36,10 @@ import programmingtheiot.common.ConfigUtil;
 import programmingtheiot.common.IDataMessageListener;
 import programmingtheiot.common.ResourceNameEnum;
 
-
+/**
+ * Shell for an SMTP client that would send alerts by email. Not implemented;
+ * this is still the template's shell.
+ */
 public class SmtpClientConnector
 {
 	// static
@@ -61,11 +64,29 @@ public class SmtpClientConnector
 	
 	// public methods
 	
+	/**
+	 * Sends a message by email.
+	 * 
+	 * Not implemented; this is still the template's shell.
+	 * 
+	 * @param resource The resource to use.
+	 * @param payload The message payload.
+	 * @param timeout The seconds to wait for a response.
+	 * @return boolean Always false, as this is a shell.
+	 */
 	public boolean sendMessage(ResourceNameEnum resource, String payload, int timeout)
 	{
 		return false;
 	}
 
+	/**
+	 * Sets the listener for incoming data.
+	 * 
+	 * Not implemented; this is still the template's shell.
+	 * 
+	 * @param listener The listener to use.
+	 * @return boolean Always false, as this is a shell.
+	 */
 	public boolean setDataMessageListener(IDataMessageListener listener)
 	{
 		return false;

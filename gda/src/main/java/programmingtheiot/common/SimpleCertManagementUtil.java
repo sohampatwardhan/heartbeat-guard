@@ -266,7 +266,7 @@ public class SimpleCertManagementUtil
 	 * Checks is the given file name is valid and available
 	 * on the local file system.
 	 * 
-	 * @param fileName
+	 * @param fileName The name of the file to check.
 	 * @return True on success; false otherwise.
 	 */
 	private boolean isValid(String fileName)

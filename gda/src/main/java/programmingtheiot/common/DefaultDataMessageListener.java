@@ -122,8 +122,8 @@ public class DefaultDataMessageListener implements IDataMessageListener
 	/**
 	 * Sets the actuator data listener.
 	 * 
-	 * @param name
-	 * @param listener
+	 * @param name The name of the listener (ignored).
+	 * @param listener The actuator data listener (ignored).
 	 */
 	public void setActuatorDataListener(String name, IActuatorDataListener listener)
 	{

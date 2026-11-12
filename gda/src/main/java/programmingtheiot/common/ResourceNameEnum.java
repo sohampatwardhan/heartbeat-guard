@@ -100,11 +100,11 @@ public enum ResourceNameEnum
 	/**
 	 * Constructor.
 	 * 
-	 * @param productName
-	 * @param deviceName
-	 * @param resourceType
-	 * @param isLocalToGda
-	 * @param isObservable
+	 * @param productName The first part of the resource name (e.g. PIOT).
+	 * @param deviceName The device part of the name (e.g. ConstrainedDevice).
+	 * @param resourceType The last part of the name (e.g. SensorMsg).
+	 * @param isLocalToGda True if the resource is handled only on the GDA.
+	 * @param isObservable True if the resource can be observed.
 	 */
 	private ResourceNameEnum(String productName, String deviceName, String resourceType, boolean isLocalToGda, boolean isObservable)
 	{

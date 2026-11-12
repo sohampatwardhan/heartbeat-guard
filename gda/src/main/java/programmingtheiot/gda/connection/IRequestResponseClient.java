@@ -20,8 +20,6 @@ public interface IRequestResponseClient
 	/**
 	 * Clears the URI portion of the existing endpoint path, and resets it using
 	 * the configured protocol, server, and port as the only part of the endpoint.
-	 * 
-	 * @param resource
 	 */
 	public void clearEndpointPath();
 	
@@ -97,7 +95,7 @@ public interface IRequestResponseClient
 	 * Sets the endpoint path using the given resource. This will use the previously
 	 * configured protocol, server, and port as part of the endpoint.
 	 * 
-	 * @param resource
+	 * @param resource The resource to build the path from.
 	 */
 	public void setEndpointPath(ResourceNameEnum resource);
 	

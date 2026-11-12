@@ -283,7 +283,7 @@ public class ConfigUtil
 	 * property key named {@see ConfigConst.CRED_FILE_KEY}. It's usually not
 	 * a good idea to cache sensitive information (keys, credentials, etc.)
 	 * 
-	 * @param section
+	 * @param section The config section that names the credential file.
 	 * @return Properties The map of properties, or null if non-existent.
 	 */
 	public Properties getCredentials(String section)

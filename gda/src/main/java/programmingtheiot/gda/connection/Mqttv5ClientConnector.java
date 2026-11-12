@@ -61,47 +61,119 @@ public class Mqttv5ClientConnector implements IPubSubClient, MqttCallback
 	
 	// public methods
 	
+	/**
+	 * Connects to the broker.
+	 * 
+	 * Not implemented: the GDA uses {@link MqttClientConnector} (MQTT 3.1.1), so
+	 * this stays a shell.
+	 * 
+	 * @return boolean Always false, as this is a shell.
+	 */
 	@Override
 	public boolean connectClient()
 	{
 		return false;
 	}
 
+	/**
+	 * Disconnects from the broker.
+	 * 
+	 * Not implemented: the GDA uses {@link MqttClientConnector} (MQTT 3.1.1), so
+	 * this stays a shell.
+	 * 
+	 * @return boolean Always false, as this is a shell.
+	 */
 	@Override
 	public boolean disconnectClient()
 	{
 		return false;
 	}
 
+	/**
+	 * Checks whether the client is connected.
+	 * 
+	 * Not implemented: the GDA uses {@link MqttClientConnector} (MQTT 3.1.1), so
+	 * this stays a shell.
+	 * 
+	 * @return boolean Always false, as this is a shell.
+	 */
 	public boolean isConnected()
 	{
 		return false;
 	}
 	
+	/**
+	 * Publishes a message to a topic.
+	 * 
+	 * Not implemented: the GDA uses {@link MqttClientConnector} (MQTT 3.1.1), so
+	 * this stays a shell.
+	 * 
+	 * @param topicName The topic.
+	 * @param msg The message to publish.
+	 * @param qos The QoS level (0 to 2).
+	 * @return boolean Always false, as this is a shell.
+	 */
 	@Override
 	public boolean publishMessage(ResourceNameEnum topicName, String msg, int qos)
 	{
 		return false;
 	}
 
+	/**
+	 * Subscribes to a topic.
+	 * 
+	 * Not implemented: the GDA uses {@link MqttClientConnector} (MQTT 3.1.1), so
+	 * this stays a shell.
+	 * 
+	 * @param topicName The topic.
+	 * @param qos The QoS level (0 to 2).
+	 * @return boolean Always false, as this is a shell.
+	 */
 	@Override
 	public boolean subscribeToTopic(ResourceNameEnum topicName, int qos)
 	{
 		return false;
 	}
 
+	/**
+	 * Unsubscribes from a topic.
+	 * 
+	 * Not implemented: the GDA uses {@link MqttClientConnector} (MQTT 3.1.1), so
+	 * this stays a shell.
+	 * 
+	 * @param topicName The topic.
+	 * @return boolean Always false, as this is a shell.
+	 */
 	@Override
 	public boolean unsubscribeFromTopic(ResourceNameEnum topicName)
 	{
 		return false;
 	}
 
+	/**
+	 * Sets the listener for connection events.
+	 * 
+	 * Not implemented: the GDA uses {@link MqttClientConnector} (MQTT 3.1.1), so
+	 * this stays a shell.
+	 * 
+	 * @param listener The listener to use.
+	 * @return boolean Always false, as this is a shell.
+	 */
 	@Override
 	public boolean setConnectionListener(IConnectionListener listener)
 	{
 		return false;
 	}
 	
+	/**
+	 * Sets the listener for incoming data.
+	 * 
+	 * Not implemented: the GDA uses {@link MqttClientConnector} (MQTT 3.1.1), so
+	 * this stays a shell.
+	 * 
+	 * @param listener The listener to use.
+	 * @return boolean Always false, as this is a shell.
+	 */
 	@Override
 	public boolean setDataMessageListener(IDataMessageListener listener)
 	{
@@ -110,36 +182,88 @@ public class Mqttv5ClientConnector implements IPubSubClient, MqttCallback
 	
 	// callbacks
 	
+	/**
+	 * Called when an AUTH packet arrives.
+	 * 
+	 * Not implemented: the GDA uses {@link MqttClientConnector} (MQTT 3.1.1), so
+	 * this stays a shell.
+	 * 
+	 * @param reasonCode The reason code of the AUTH packet.
+	 * @param properties The MQTT v5 properties.
+	 */
 	@Override
 	public void authPacketArrived(int reasonCode, MqttProperties properties)
 	{
 		// TODO: implement this callback
 	}
 
+	/**
+	 * Called when the connection to the broker completes.
+	 * 
+	 * Not implemented: the GDA uses {@link MqttClientConnector} (MQTT 3.1.1), so
+	 * this stays a shell.
+	 * 
+	 * @param reconnect True if this was a reconnect.
+	 * @param serverURI The URI of the broker.
+	 */
 	@Override
 	public void connectComplete(boolean reconnect, String serverURI)
 	{
 		// TODO: implement this callback
 	}
 
+	/**
+	 * Called when a published message is delivered.
+	 * 
+	 * Not implemented: the GDA uses {@link MqttClientConnector} (MQTT 3.1.1), so
+	 * this stays a shell.
+	 * 
+	 * @param token The token of the delivered message.
+	 */
 	@Override
 	public void deliveryComplete(IMqttToken token)
 	{
 		// TODO: implement this callback
 	}
 
+	/**
+	 * Called when the client is disconnected.
+	 * 
+	 * Not implemented: the GDA uses {@link MqttClientConnector} (MQTT 3.1.1), so
+	 * this stays a shell.
+	 * 
+	 * @param disconnectResponse The disconnect details from the broker.
+	 */
 	@Override
 	public void disconnected(MqttDisconnectResponse disconnectResponse)
 	{
 		// TODO: implement this callback
 	}
 
+	/**
+	 * Called when an MQTT error occurs.
+	 * 
+	 * Not implemented: the GDA uses {@link MqttClientConnector} (MQTT 3.1.1), so
+	 * this stays a shell.
+	 * 
+	 * @param exception The error that occurred.
+	 */
 	@Override
 	public void mqttErrorOccurred(MqttException exception)
 	{
 		// TODO: implement this callback
 	}
 
+	/**
+	 * Called when a message arrives on a subscribed topic.
+	 * 
+	 * Not implemented: the GDA uses {@link MqttClientConnector} (MQTT 3.1.1), so
+	 * this stays a shell.
+	 * 
+	 * @param topic The topic the message arrived on.
+	 * @param msg The message to publish.
+	 * @throws Exception Not thrown by this shell.
+	 */
 	@Override
 	public void messageArrived(String topic, MqttMessage msg) throws Exception
 	{
