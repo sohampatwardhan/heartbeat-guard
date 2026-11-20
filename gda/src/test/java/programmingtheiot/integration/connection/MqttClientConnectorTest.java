@@ -68,7 +68,7 @@ public class MqttClientConnectorTest
 	{
 		// false keeps the synchronous client this test waits on.
 		// The no-arg constructor follows useAsyncClient in the config file.
-		this.mqttClient = new MqttClientConnector(false);
+		this.mqttClient = new MqttClientConnector((String) null, false);
 
 		// use a client ID distinct from a running GDA's, or the broker
 		// will keep disconnecting one of the two clients
@@ -359,7 +359,7 @@ public class MqttClientConnectorTest
 		
 		assertTrue(this.mqttClient.connectClient());
 		
-		MqttClientConnector publisher = new MqttClientConnector(false);
+		MqttClientConnector publisher = new MqttClientConnector((String) null, false);
 		publisher.setClientID("GDAMqttDeadlockPub001");
 		assertTrue(publisher.connectClient());
 		

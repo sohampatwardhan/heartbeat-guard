@@ -80,6 +80,10 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 	
 	private String  pemFileName = null;
 	private boolean enableEncryption = false;
+	
+	// set when a cloud section asks for TLS and TLS can't be set up; the
+	// client then refuses to connect rather than send credentials in the clear
+	private boolean tlsSetupFailed = false;
 	private boolean useCleanSession = false;
 	private boolean enableAutoReconnect = true;
 
@@ -131,13 +135,14 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 	}
 	
 	/**
-	 * Local-broker client. {@code useAsyncClient} is used as given.
+	 * As in the book: true loads {@code [Cloud.GatewayService]}, false the
+	 * local broker section. {@code useAsyncClient} is read from that section.
 	 * 
-	 * @param useAsyncClient True to create an {@link MqttAsyncClient}.
+	 * @param useCloudGatewayConfig True to load the cloud section.
 	 */
-	public MqttClientConnector(boolean useAsyncClient)
+	public MqttClientConnector(boolean useCloudGatewayConfig)
 	{
-		this((String) null, useAsyncClient);
+		this(useCloudGatewayConfig ? ConfigConst.CLOUD_GATEWAY_SERVICE : null);
 	}
 	
 	/**
@@ -202,6 +207,14 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 	@Override
 	public boolean connectClient()
 	{
+		if (this.tlsSetupFailed) {
+			_Logger.severe(
+				"TLS is required for this connection but could not be set up. Not connecting to: " +
+				this.host);
+			
+			return false;
+		}
+		
 		try {
 			// created here, not in the constructor, so setClientID() still works
 			if (this.mqttAsyncClient == null && this.mqttSyncClient == null) {
@@ -676,9 +689,7 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 			
 			if (this.pemFileName == null || this.pemFileName.isBlank()
 				|| ! new File(this.pemFileName).exists()) {
-				this.enableEncryption = false;
-				
-				_Logger.warning("PEM file invalid. Using insecure connection: " + this.pemFileName);
+				handleTlsSetupFailure("PEM file invalid: " + this.pemFileName, null);
 				
 				return;
 			}
@@ -703,12 +714,28 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 			
 			_Logger.info("TLS enabled.");
 		} catch (Exception e) {
-			_Logger.log(
-				Level.SEVERE,
-				"Failed to initialize secure MQTT connection. Using insecure connection.",
-				e);
+			handleTlsSetupFailure("Failed to initialize secure MQTT connection.", e);
+		}
+	}
+	
+	/**
+	 * A local broker falls back to plaintext, as in the book. A cloud
+	 * section never does: its credentials would go out unencrypted, so
+	 * connectClient() refuses to connect instead.
+	 * 
+	 * @param reason What went wrong.
+	 * @param e The cause, or null.
+	 */
+	private void handleTlsSetupFailure(String reason, Exception e)
+	{
+		this.enableEncryption = false;
+		
+		if (this.useCloudGatewayConfig) {
+			this.tlsSetupFailed = true;
 			
-			this.enableEncryption = false;
+			_Logger.log(Level.SEVERE, reason + " TLS is required for the cloud. Connection disabled.", e);
+		} else {
+			_Logger.log(Level.WARNING, reason + " Using insecure connection.", e);
 		}
 	}
 	
