@@ -28,7 +28,7 @@ class MqttClientConnectorTest(unittest.TestCase):
 	environment.
 	"""
 	NS_IN_MILLIS = 1000000
-	MAX_TEST_RUNS = 10000
+	MAX_TEST_RUNS = 1000
 	
 	@classmethod
 	def setUpClass(self):

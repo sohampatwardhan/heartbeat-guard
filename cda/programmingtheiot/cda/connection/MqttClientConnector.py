@@ -198,10 +198,18 @@ class MqttClientConnector(IPubSubClient):
 
 		# don't gate on is_connected(): it stays False until the broker's CONNACK
 		# arrives, so a disconnect right after connectClient() would be skipped
-		#
+		hadSocket = self.mqttClient.socket() is not None
+
 		# disconnect first so the DISCONNECT packet is sent, then stop the loop
 		rc = self.mqttClient.disconnect()
 		self.mqttClient.loop_stop()
+
+		# paho's loop thread can send the DISCONNECT and close the socket
+		# before disconnect() returns. disconnect() then reports NO_CONN
+		# even though the broker got the DISCONNECT, so with a socket open
+		# beforehand that result still counts as a clean disconnect.
+		if rc == mqttClient.MQTT_ERR_NO_CONN and hadSocket:
+			rc = mqttClient.MQTT_ERR_SUCCESS
 
 		if rc != mqttClient.MQTT_ERR_SUCCESS:
 			logging.warning('MQTT client already disconnected. Ignoring disconnect request.')
@@ -324,7 +332,7 @@ class MqttClientConnector(IPubSubClient):
 			except Exception:
 				logging.exception("Failed to convert incoming actuation command payload to ActuatorData: ")
 	
-	def publishMessage(self, resource: ResourceNameEnum = None, msg: str = None, qos: int = ConfigConst.DEFAULT_QOS) -> bool:
+	def publishMessage(self, resource: ResourceNameEnum = None, msg: str = None, qos: int = None) -> bool:
 		"""
 		Publishes a message to the resource's topic and returns once paho
 		has queued it. It does not wait for the broker's acknowledgement.
@@ -334,7 +342,8 @@ class MqttClientConnector(IPubSubClient):
 
 		@param resource The topic to publish to.
 		@param msg The message payload.
-		@param qos The QoS level (0 - 2); any other value falls back to
+		@param qos The QoS level (0 - 2). None uses defaultQoS from the
+		Mqtt.GatewayService section; any other value falls back to
 		ConfigConst.DEFAULT_QOS.
 		@return bool True if the message was queued; False if the topic or
 		message is missing, the client was never created, or paho rejected
@@ -347,6 +356,9 @@ class MqttClientConnector(IPubSubClient):
 		if not msg:
 			logging.warning('No message specified. Cannot publish message to topic: ' + resource.value)
 			return False
+
+		if qos is None:
+			qos = self.defaultQos
 
 		if qos < 0 or qos > 2:
 			qos = ConfigConst.DEFAULT_QOS
