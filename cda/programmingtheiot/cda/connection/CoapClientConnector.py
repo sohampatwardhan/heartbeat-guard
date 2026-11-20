@@ -367,6 +367,21 @@ class CoapClientConnector(IRequestResponseClient):
 			traceback.print_exception(type(e), e, e.__traceback__)
 			return False
 
+	def disconnectClient(self) -> bool:
+		"""
+		Stops every active observation.
+
+		CoAP has no connection to close, so this only cancels the
+		observations started by startObserver(). The main client stays
+		usable for later requests.
+
+		@return bool Always True.
+		"""
+		for resource in list(self.observeClients.keys()):
+			self.stopObserver(resource = resource)
+
+		return True
+
 	def _closeObserveClient(self, resource: ResourceNameEnum = None):
 		"""
 		Forgets an observation and stops its client, if it has one.
