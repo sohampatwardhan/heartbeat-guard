@@ -173,10 +173,15 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 				if (! this.mqttAsyncClient.isConnected()) {
 					_Logger.info("MQTT async client connecting to broker: " + this.brokerAddr);
 					
-					this.mqttAsyncClient.connect(this.connOpts, null, this.asyncActionListener);
+					IMqttToken token =
+						this.mqttAsyncClient.connect(this.connOpts, null, this.asyncActionListener);
 					
-					// true means the connect was accepted for processing, not that it finished
-					return true;
+					// Wait (bounded) for CONNACK so the caller can subscribe or
+					// publish straight away. Publishes stay asynchronous.
+					// connectComplete() makes the edge subscriptions.
+					token.waitForCompletion(getActionTimeoutMillis());
+					
+					return this.mqttAsyncClient.isConnected();
 				} else {
 					_Logger.warning("MQTT async client already connected to broker: " + this.brokerAddr);
 				}
@@ -218,9 +223,11 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 				if (this.mqttAsyncClient.isConnected()) {
 					_Logger.info("MQTT async client disconnecting from broker: " + this.brokerAddr);
 					
-					this.mqttAsyncClient.disconnect(null, this.asyncActionListener);
+					IMqttToken token = this.mqttAsyncClient.disconnect(null, this.asyncActionListener);
 					
-					return true;
+					token.waitForCompletion(getActionTimeoutMillis());
+					
+					return ! this.mqttAsyncClient.isConnected();
 				} else {
 					_Logger.warning("MQTT async client already disconnected from broker: " + this.brokerAddr);
 				}
@@ -442,7 +449,7 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 	@Override
 	public void deliveryComplete(IMqttDeliveryToken token)
 	{
-		_Logger.info("Delivered MQTT message with ID: " + token.getMessageId());
+		_Logger.fine("Delivered MQTT message with ID: " + token.getMessageId());
 	}
 
 	/**
@@ -463,6 +470,17 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 
 
 	// private methods
+
+	/**
+	 * How long connectClient() and disconnectClient() wait for the async
+	 * client: Paho's connection timeout, in milliseconds.
+	 * 
+	 * @return The wait in milliseconds.
+	 */
+	private long getActionTimeoutMillis()
+	{
+		return this.connOpts.getConnectionTimeout() * 1000L;
+	}
 
 	/**
 	 * Called by the constructor to set the MQTT client parameters to be used for the connection.
@@ -513,8 +531,13 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 			initSecureConnectionParameters(configSectionName);
 		}
 		
-		if (configUtil.hasProperty(configSectionName, ConfigConst.CRED_FILE_KEY)) {
-			initCredentialConnectionParameters(configSectionName);
+		// enableAuth decides whether the credentials file is used at all
+		if (configUtil.getBoolean(configSectionName, ConfigConst.ENABLE_AUTH_KEY)) {
+			if (configUtil.hasProperty(configSectionName, ConfigConst.CRED_FILE_KEY)) {
+				initCredentialConnectionParameters(configSectionName);
+			} else {
+				_Logger.warning("enableAuth is set but no credFile is configured: " + configSectionName);
+			}
 		}
 
 		// java.net.URL has no handler for "tcp" or "ssl", so build the address by hand
@@ -565,25 +588,24 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 		try {
 			_Logger.info("Configuring TLS...");
 			
-			if (this.pemFileName != null) {
-				File file = new File(this.pemFileName);
+			if (this.pemFileName == null || this.pemFileName.isBlank()
+				|| ! new File(this.pemFileName).exists()) {
+				this.enableEncryption = false;
 				
-				if (file.exists()) {
-					_Logger.info("PEM file valid. Using secure connection: " + this.pemFileName);
-				} else {
-					this.enableEncryption = false;
-					
-					_Logger.log(
-						Level.WARNING,
-						"PEM file invalid. Using insecure connection: " + this.pemFileName,
-						new Exception());
-					
-					return;
-				}
+				_Logger.warning("PEM file invalid. Using insecure connection: " + this.pemFileName);
+				
+				return;
 			}
 			
+			_Logger.info("PEM file valid. Using secure connection: " + this.pemFileName);
+			
+			// loadCertificate() returns null instead of throwing when the PEM can't be read
 			SSLSocketFactory sslFactory =
 				SimpleCertManagementUtil.getInstance().loadCertificate(this.pemFileName);
+			
+			if (sslFactory == null) {
+				throw new IllegalStateException("Could not load certificate: " + this.pemFileName);
+			}
 			
 			this.connOpts.setSocketFactory(sslFactory);
 			

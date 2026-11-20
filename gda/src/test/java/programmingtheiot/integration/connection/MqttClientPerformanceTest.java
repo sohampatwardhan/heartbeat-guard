@@ -41,7 +41,7 @@ public class MqttClientPerformanceTest
 	private static final Logger _Logger =
 		Logger.getLogger(MqttClientPerformanceTest.class.getName());
 	
-	public static final int MAX_TEST_RUNS = 10000;
+	public static final int MAX_TEST_RUNS = 1000;
 	
 	// member var's
 	

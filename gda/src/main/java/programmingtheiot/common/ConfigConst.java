@@ -268,7 +268,7 @@ public class ConfigConst
 	public static final String USE_WEB_ACCESS_KEY   = "useWebAccess";
 	public static final String POLL_CYCLES_KEY      = "pollCycleSecs";
 	public static final String KEEP_ALIVE_KEY       = "keepAlive";
-	public static final String DEFAULT_QOS_KEY      = "defaultQos";
+	public static final String DEFAULT_QOS_KEY      = "defaultQoS";
 	public static final String ENABLE_CON_MSGS_KEY  = "enableConfirmedMsgs";
 	
 	// Lab Module 10: local humidity actuation. Values live in PiotConfig.props.
