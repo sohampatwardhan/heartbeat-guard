@@ -64,7 +64,6 @@ public class DeviceDataManagerHumidityTest
 			@Override
 			public boolean onActuatorDataUpdate(ActuatorData data)
 			{
-				// read it now; a later OFF reuses this same instance
 				commands.add(Integer.valueOf(data.getCommand()));
 				return true;
 			}
@@ -94,6 +93,95 @@ public class DeviceDataManagerHumidityTest
 		assertEquals(ConfigConst.OFF_COMMAND, commands.get(1).intValue());
 	}
 	
+	/**
+	 * A reading back inside the range resets the timer, so two low
+	 * readings 300 seconds apart with a normal one in between send nothing.
+	 */
+	@Test
+	public void testTimerResetsWhenBackInRange() throws Exception
+	{
+		final List<Integer> commands = new ArrayList<>();
+		DeviceDataManager mgr = createManager(commands);
+
+		OffsetDateTime start = OffsetDateTime.parse("2026-11-01T12:00:00Z");
+
+		send(mgr, start, 20.0f);
+		send(mgr, start.plusSeconds(10), 35.0f);
+		send(mgr, start.plusSeconds(300), 20.0f);
+
+		assertTrue(commands.isEmpty());
+
+		// the timer restarted at 300 s, so ON comes 300 s after that
+		send(mgr, start.plusSeconds(600), 20.0f);
+
+		assertEquals(1, commands.size());
+		assertEquals(ConfigConst.ON_COMMAND, commands.get(0).intValue());
+	}
+
+	/**
+	 * Crossing from below the floor to above the ceiling restarts the
+	 * timer instead of counting the low time toward an OFF command.
+	 */
+	@Test
+	public void testCrossingToOtherSideRestartsTimer() throws Exception
+	{
+		final List<Integer> commands = new ArrayList<>();
+		DeviceDataManager mgr = createManager(commands);
+
+		OffsetDateTime start = OffsetDateTime.parse("2026-11-01T12:00:00Z");
+
+		send(mgr, start, 20.0f);
+		send(mgr, start.plusSeconds(300), 55.0f);
+
+		assertTrue(commands.isEmpty());
+
+		send(mgr, start.plusSeconds(600), 55.0f);
+
+		assertEquals(1, commands.size());
+		assertEquals(ConfigConst.OFF_COMMAND, commands.get(0).intValue());
+	}
+
+	/**
+	 * While the humidifier is ON, a reading above the ceiling sends OFF
+	 * straight away instead of starting another 300 second timer.
+	 */
+	@Test
+	public void testOffRightAwayAboveCeilingWhileOn() throws Exception
+	{
+		final List<Integer> commands = new ArrayList<>();
+		DeviceDataManager mgr = createManager(commands);
+
+		OffsetDateTime start = OffsetDateTime.parse("2026-11-01T12:00:00Z");
+
+		send(mgr, start, 20.0f);
+		send(mgr, start.plusSeconds(300), 20.0f);
+
+		assertEquals(1, commands.size());
+
+		send(mgr, start.plusSeconds(310), 55.0f);
+
+		assertEquals(2, commands.size());
+		assertEquals(ConfigConst.OFF_COMMAND, commands.get(1).intValue());
+	}
+
+	private static DeviceDataManager createManager(final List<Integer> commands)
+	{
+		DeviceDataManager mgr =
+			new DeviceDataManager(false, false, false, false, false);
+
+		mgr.setActuatorDataListener("humidity-test", new IActuatorDataListener()
+		{
+			@Override
+			public boolean onActuatorDataUpdate(ActuatorData data)
+			{
+				commands.add(Integer.valueOf(data.getCommand()));
+				return true;
+			}
+		});
+
+		return mgr;
+	}
+
 	private static void send(DeviceDataManager mgr, OffsetDateTime when, float value) throws Exception
 	{
 		SensorData data = new SensorData();
