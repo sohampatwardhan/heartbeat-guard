@@ -811,6 +811,15 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 			}
 			
 			return true;
+		} catch (MqttException e) {
+			if (e.getReasonCode() == MqttException.REASON_CODE_MAX_INFLIGHT
+				|| e.getReasonCode() == MqttException.REASON_CODE_CLIENT_NOT_CONNECTED) {
+				// expected back-pressure while the broker is slow or the link
+				// is down; the caller decides whether to retry
+				_Logger.fine("Publish not accepted (" + e.getMessage() + "): " + topicName);
+			} else {
+				_Logger.log(Level.SEVERE, "Failed to publish message to topic: " + topicName, e);
+			}
 		} catch (Exception e) {
 			_Logger.log(Level.SEVERE, "Failed to publish message to topic: " + topicName, e);
 		}

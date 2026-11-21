@@ -71,6 +71,8 @@ public class CloudClientConnector implements ICloudClient, IConnectionListener
 	public static final long DEFAULT_PUBLISH_INTERVAL_MILLIS = 1000L;
 	public static final int  DEFAULT_MAX_QUEUED_MESSAGES = 100;
 	
+	private static final long MAX_BACK_OFF_MILLIS = 60000L;
+	
 	// private var's
 	
 	private String topicPrefix = "";
@@ -82,6 +84,10 @@ public class CloudClientConnector implements ICloudClient, IConnectionListener
 	private volatile String ledTopic = null;
 	
 	private long publishIntervalMillis = DEFAULT_PUBLISH_INTERVAL_MILLIS;
+	
+	// back-off after failed publishes; only the scheduler thread touches these
+	private int  consecutiveFailures = 0;
+	private long nextAttemptMillis = 0L;
 	private BlockingDeque<CloudMessage> publishQueue = null;
 	private ScheduledExecutorService publishScheduler = null;
 	
@@ -489,6 +495,10 @@ public class CloudClientConnector implements ICloudClient, IConnectionListener
 				return;
 			}
 			
+			if (System.currentTimeMillis() < this.nextAttemptMillis) {
+				return;
+			}
+			
 			CloudMessage msg = this.publishQueue.peekFirst();
 			
 			if (msg == null) {
@@ -502,8 +512,27 @@ public class CloudClientConnector implements ICloudClient, IConnectionListener
 			if (sent) {
 				this.publishQueue.remove(msg);
 				_Logger.finest("Published payload to CSP: " + msg.topicName);
+				
+				if (this.consecutiveFailures > 0) {
+					_Logger.info(
+						"Cloud publishing resumed after " + this.consecutiveFailures + " failed attempt(s).");
+					this.consecutiveFailures = 0;
+				}
 			} else {
-				_Logger.warning("Failed to publish message to CSP. Will retry: " + msg.topicName);
+				this.consecutiveFailures++;
+				
+				// 2 s, 4 s, 8 s ... up to 60 s between attempts while the
+				// broker isn't accepting publishes
+				long backOffMillis =
+					Math.min(MAX_BACK_OFF_MILLIS, this.publishIntervalMillis << Math.min(this.consecutiveFailures, 6));
+				
+				this.nextAttemptMillis = System.currentTimeMillis() + backOffMillis;
+				
+				if (this.consecutiveFailures == 1) {
+					_Logger.warning(
+						"Cloud publishing stalled. Retrying with back-off. Waiting: " +
+						this.publishQueue.size() + ". Topic: " + msg.topicName);
+				}
 			}
 		} catch (Exception e) {
 			// an exception here would stop the scheduler for good
