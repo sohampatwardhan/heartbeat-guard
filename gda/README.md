@@ -30,7 +30,7 @@ flowchart LR
 ## Highlights
 
 - Java 11, built with Maven. GitHub Actions runs the unit tests on Temurin 21, and a second job runs the MQTT integration tests against Mosquitto.
-- MQTT with Eclipse Paho (Labs 07 and 10): connect, publish, subscribe, and a listener per CDA topic. TLS is implemented and used only when `enableCrypt` is true and the PEM file named by `certFile` exists. The committed config leaves encryption off, and no certificate is in the repo, so that path was not exercised.
+- MQTT with Eclipse Paho (Labs 07 and 10): connect, publish, subscribe, and a listener per CDA topic. TLS is used when `enableCrypt` is true; a missing or unreadable PEM falls back to plain MQTT, as on the exercise card. The committed config leaves encryption off; TLS was run against a local broker with a throwaway CA. The client is the async `MqttAsyncClient` (`useAsyncClient = True`), and `connectClient()` waits for the broker before it returns.
 - CoAP server with Eclipse Californium 3.14 (Lab 08). Every `ResourceNameEnum` entry is a resource. Three of them have their own handler for the CDA:
   - `PIOT/ConstrainedDevice/SensorMsg` accepts a sensor reading (PUT).
   - `PIOT/ConstrainedDevice/SystemPerfMsg` accepts a system-performance reading (PUT).
@@ -151,7 +151,8 @@ Committed values in `config/PiotConfig.props`. Connection flags stay at the temp
 | `host`, `port` | `Coap.GatewayService` | `127.0.0.1`, `5683` | The address the CoAP server binds |
 | `host`, `port` | `Mqtt.GatewayService` | `localhost`, `1883` | Local broker. `enableCrypt` is `False`, so TLS is not used |
 | `enableCrypt`, `certFile` | `Mqtt.GatewayService` | `False`, `./cert/PiotMqttLocalCertFile.pem` | TLS only when the flag is true and the PEM exists |
-| `credFile` | `Mqtt.GatewayService` | `./cred/PiotMqttCred.props` | Username and password. File is not in git |
+| `defaultQoS`, `useAsyncClient` | `Mqtt.GatewayService` | `1`, `True` | Subscription and actuator command QoS; async Paho client |
+| `enableAuth`, `credFile` | `Mqtt.GatewayService` | `False`, `./cred/PiotMqttCred.props` | User name and password, loaded only when `enableAuth` is true. File is not in git |
 | `handleHumidityChangeOnDevice` | `GatewayDevice` | `True` | Run the humidity rule |
 | `humidityMaxTimePastThreshold` | `GatewayDevice` | `300` | Seconds out of range before a command |
 | `nominalHumiditySetting` | `GatewayDevice` | `40.0` | Target the OFF command aims at |
@@ -163,25 +164,18 @@ Californium writes `Californium3.properties` into the working directory when the
 
 ## Tests
 
-Ran on this branch:
+Ran on this branch (2026-11-21):
 
-- `mvn test -Dtest="programmingtheiot.unit.**.*Test"` — passed (36 tests). Same set CI runs in the `unit-tests` job.
-- `mvn test -Dtest=CoapServerGatewayTest` — passed (about 125 seconds). Its discovery logged a `WebLink` for every `ResourceNameEnum` path. While it slept, `aiocoap-client` (standing in for the Californium tools client) sent discovery, GET on `SensorMsg`, `SystemPerfMsg`, `ActuatorCmd` and `GatewayDevice/MgmtStatusMsg` (2.05), PUT of sensor and system-performance JSON (2.04), and POST (4.05).
-- The CDA's `test_CoapClientConnector` (Lab 09) against `GatewayDeviceApp` with `enableCoapServer = True`: discovery, GET, PUT, POST, DELETE in CON and NON, and OBSERVE of `ActuatorCmd`. All 10 tests passed.
-- `MqttClientConnectorTest#testActuatorCommandResponseSubscription` against a local Mosquitto — passed. The log showed `Received ActuatorData response: 12.3` on `PIOT/ConstrainedDevice/ActuatorResponse`.
-- `MqttClientConnectorTest#testPublishAndSubscribe` against the same broker — passed (about 95 seconds).
-- The unit suite again after the MQTT changes — passed (36 tests).
-- A humidity check that stamped two out-of-range readings more than 300 seconds apart, then one nominal reading. The log showed one ON command (`command=1`) and then one OFF command (`command=0`). Earlier in-range readings did not send a command. MQTT was left disabled for that check so it did not need a broker.
+- `mvn test -Dtest="programmingtheiot.unit.**.*Test"` — passed (40 tests). Same set CI runs in the `unit-tests` job. `DeviceDataManagerHumidityTest` covers the humidity rule: OFF at nominal and not at the floor, the timer resetting back in range, the timer restarting on a floor-to-ceiling switch, and OFF straight away above the ceiling while ON.
+- `MqttClientConnectorTest`, `MqttClientControlPacketTest` and `DeviceDataManagerNoCommsTest` against a local Mosquitto — passed (7 tests). CI runs the same three in the `mqtt-tests` job.
+- Edge run with the CDA over MQTT (`PIOT-INT-10-003`): with `humidityMaxTimePastThreshold = 10` and the CDA's humidity below the floor, the GDA published ON, then OFF for a 45% reading, then ON again, and the CDA applied each one.
+- TLS (`PIOT-INT-10-004`): GDA and CDA on a TLS-only listener on port 8883 with a throwaway CA. Both connected and data flowed; a capture of the run has no readable MQTT.
+- `MqttClientPerformanceTest` (`PIOT-INT-10-001`) with the synchronous client, plain and over TLS, 1,000 messages at QoS 0, 1 and 2.
+- The CDA's `test_CoapClientConnector` (Lab 09) against `GatewayDeviceApp` with `enableCoapServer = True` — all 10 tests passed. The CDA's `CoapClientPerformanceTest` (PUT, CON and NON) ran against the same server.
 
-Not run:
+The run details, captures and performance numbers are in the Lab 10 write-up in `book-exercise-docs`.
 
-- The Californium tools `cf-client`. `aiocoap-client` sends the same requests.
-- Anything that needs a cloud account. That is a later lab.
-- TLS (`PIOT-INT-10-004`). `enableCrypt` is false and there is no PEM in the repo. The code path was not executed.
-- MQTT and CoAP performance tests, and a live CDA. Those cards need a long run or the other application.
-- `testConnectAndDisconnect` is present but its `@Test` annotation is commented out in the upstream test class, so JUnit does not run it. Connect and disconnect did run inside the two tests above.
-
-No unit test was excluded from CI. There was nothing to put back into the `-Dtest` filter.
+No unit test was excluded from CI.
 
 ## Course and upstream
 
