@@ -164,7 +164,6 @@ Committed values in `config/PiotConfig.props`. Connection flags stay at the temp
 | `host`, `port` | `Mqtt.GatewayService` | `localhost`, `1883` | Local broker. `enableCrypt` is `False`, so TLS is not used |
 | `defaultQoS`, `useAsyncClient` | `Mqtt.GatewayService` | `1`, `True` | Subscription and actuator command QoS; async Paho client |
 | `enableCrypt`, `certFile` | `Mqtt.GatewayService` | `False`, `./cert/PiotMqttLocalCertFile.pem` | TLS only when the flag is true and the PEM exists |
-| `defaultQoS`, `useAsyncClient` | `Mqtt.GatewayService` | `1`, `True` | Subscription and actuator command QoS; async Paho client |
 | `enableAuth`, `credFile` | `Mqtt.GatewayService` | `False`, `./cred/PiotMqttCred.props` | User name and password, loaded only when `enableAuth` is true. File is not in git |
 | `handleHumidityChangeOnDevice` | `GatewayDevice` | `True` | Run the humidity rule |
 | `humidityMaxTimePastThreshold` | `GatewayDevice` | `300` | Seconds out of range before a command |
