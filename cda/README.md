@@ -471,7 +471,7 @@ sequenceDiagram
     end
 ```
 
-The committed configuration leaves `enableCoapClient` false, so the CoAP branch does not run. A missing gateway would otherwise block each reading for the request timeout. TLS was not exercised: `enableCrypt` is false and no CA file is in the repo.
+The committed configuration leaves `enableCoapClient` false, so the CoAP branch does not run. A missing gateway would otherwise block each reading for the request timeout. The committed configuration leaves `enableCrypt` false. TLS was run on 2026-11-21 against a TLS-only Mosquitto listener on port 8883 with a throwaway CA, with the GDA connected the same way (PIOT-INT-10-004).
 
 ### CoAP client (Lab 09)
 
@@ -690,11 +690,11 @@ What needs another process:
 | Needs | What was run |
 | --- | --- |
 | Nothing (unit tests, one module per process) | All of `tests/unit` except `test_DataIntegration`, which waits for files the GDA writes under `/tmp/gda-data`. That module stays in `PENDING_TESTS` |
-| Mosquitto on `localhost:1883`, TLS off | `testConnectAndDisconnect`, `testNewActuatorCmdPubSub` (the connector received its own actuator command), and `MqttClientControlPacketTest.testPubSub` (QoS 1 and QoS 2). The keep-alive tests (`testServerPing`, `testConnectAndCDAManagementStatusPubSub`) and `test_DeviceDataManagerWithMqttClientOnly` were not run this pass. The CI job still runs the MQTT modules against Mosquitto |
+| Mosquitto on `localhost:1883`, TLS off | `test_MqttClientConnector` (`testConnectAndDisconnect`, `testConnectAndCDAManagementStatusPubSub`, and `testNewActuatorCmdPubSub` 15 times in a row after the disconnect fix), `test_MqttClientControlPacket`, `test_DeviceDataManagerWithMqttClientOnly` and `test_DeviceDataManagerCallback` (with `disableAllComms = True`). CI runs the MQTT modules against Mosquitto |
 | `sense_emu_gui` | The nine modules in `tests.integration.emulated` (`test_SenseHatEmulatorQuick`, humidity, pressure, temperature, humidifier, HVAC, LED, and the two manager tests). Each scrolls the LED matrix. These passed in Lab 04 and were not re-run for Lab 10 |
 | Simulators only | `test_ConstrainedDeviceApp`, `test_DeviceDataManagerNoComms`, and the three `tests.integration.system` manager tests. They passed in earlier labs. With `enableMqttClient = True` they also try the broker. Not re-run for Lab 10 |
-| The GDA | `test_CoapClientConnector` (still skipped), the five-minute `testDeviceDataMgrTimedIntegration` (also wants Sense-Emu), and any CoAP upstream check. Not run. POST and DELETE to the GDA are expected to come back 4.05 |
-| A TLS broker and a CA file | Not run. `enableCrypt` stays false. PIOT-INT-10-004 was not run |
+| The GDA | Edge run over MQTT (PIOT-INT-10-003): the GDA's humidity rule sent ON, OFF and ON, and the CDA applied each one. `test_CoapClientConnector` (Lab 09) against the GDA's CoAP server: all 10 tests passed. `test_CoapClientPerformance` PUT CON and NON, 1,000 requests each. The five-minute `testDeviceDataMgrTimedIntegration` was not run |
+| A TLS broker and a CA file | PIOT-INT-10-004 on 2026-11-21: CDA (TLS 1.3) and GDA (TLS 1.2) on port 8883 with a throwaway CA. `enableCrypt` stays false in the committed configuration |
 | Files from the GDA | `test_DataIntegration`, still listed in `PENDING_TESTS`. Not run |
 
 ## Continuous integration
