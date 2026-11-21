@@ -59,7 +59,7 @@ public class MqttClientPerformanceTest
 	public void setUp() throws Exception
 	{
 		ConfigUtil.getInstance();
-		this.mqttClient = new MqttClientConnector((String) null, false);
+		this.mqttClient = new MqttClientConnector(false);
 	}
 	
 	/**
