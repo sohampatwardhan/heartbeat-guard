@@ -418,7 +418,7 @@ public class DeviceDataManager implements IDataMessageListener
 		if (this.enableMqttClient) {
 			this.mqttClient = new MqttClientConnector();
 
-			// not used until Lab Module 10, when incoming messages are passed on
+			// the connector passes incoming CDA messages on to this manager
 			this.mqttClient.setDataMessageListener(this);
 		}
 		
@@ -427,7 +427,7 @@ public class DeviceDataManager implements IDataMessageListener
 		}
 		
 		if (this.enableCloudClient) {
-			// TODO: implement this in Lab Module 10
+			// cloud client: Lab Module 11 (see the TODO in startManager)
 		}
 		
 		if (this.enablePersistenceClient) {
