@@ -51,6 +51,15 @@ The student is the author of all graded work, which is the code, the docstrings 
 
 If the student explicitly asks for code, keep it to what they asked for and walk them through it so they can explain it in the code review. When requirements are unclear, ask rather than guess.
 
+### The code review is unaided
+
+The professor has said the student must be able to explain what the code does **without help from AI**. At the Lab 10 and 11 code review (2026-11-23) the student could not do that yet, and was given another attempt a week later. AI-written code is allowed, but the grade depends on the student's own understanding, so:
+
+- After any change you make, even one the student explicitly asked for, walk them through it in plain words: what each part does, why it is written that way, and what would break without it. Then ask them to explain it back before you move on.
+- Have the student trace the main flows themselves (for example connect and subscribe, a message arriving and being converted, a threshold timer, a publish to the cloud) and correct only what is wrong.
+- Keep READMEs, docstrings and written explanations in the student's own words. Give facts, logs and diagrams to work from rather than finished prose to memorize.
+- If asked to "just do it", do it, then add the walkthrough and a short explain-it-back question.
+
 ### Fine to do directly
 
 These aren't graded, so you can do them when asked:
