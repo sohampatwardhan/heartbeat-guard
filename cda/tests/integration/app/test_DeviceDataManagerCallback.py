@@ -17,7 +17,7 @@ import programmingtheiot.common.ConfigConst as ConfigConst
 from programmingtheiot.cda.app.DeviceDataManager import DeviceDataManager
 from programmingtheiot.data.ActuatorData import ActuatorData
 
-class DeviceDataManagerWithCommsTest(unittest.TestCase):
+class DeviceDataManagerCallbackTest(unittest.TestCase):
 	"""
 	This test case class contains very basic integration tests for
 	DeviceDataManager. It should not be considered complete,
@@ -50,7 +50,7 @@ class DeviceDataManagerWithCommsTest(unittest.TestCase):
 
 	#@unittest.skip("Ignore for now.")
 	def testActuatorDataCallback(self):
-		ddMgr = DeviceDataManager()
+		ddMgr = DeviceDataManager(disableAllComms = True)
 		
 		actuatorData = ActuatorData(typeID = ConfigConst.HVAC_ACTUATOR_TYPE)
 		actuatorData.setCommand(ConfigConst.COMMAND_ON)

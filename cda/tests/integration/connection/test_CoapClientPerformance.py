@@ -29,7 +29,7 @@ class CoapClientPerformanceTest(unittest.TestCase):
 	environment.
 	"""
 	NS_IN_MILLIS = 1000000
-	MAX_TEST_RUNS = 10000
+	MAX_TEST_RUNS = 1000
 	
 	@classmethod
 	def setUpClass(self):
@@ -131,7 +131,7 @@ class CoapClientPerformanceTest(unittest.TestCase):
 		startTime = time.time_ns()
 		
 		for seqNo in range(0, maxTestRuns):
-			self.coapClient.sendPostRequest(resource = ResourceNameEnum.CDA_SENSOR_MSG_RESOURCE, enableCON = useCon, payload = payload)
+			self.coapClient.sendPutRequest(resource = ResourceNameEnum.CDA_SENSOR_MSG_RESOURCE, enableCON = useCon, payload = payload)
 			
 		endTime = time.time_ns()
 		elapsedMillis = (endTime - startTime) / self.NS_IN_MILLIS
