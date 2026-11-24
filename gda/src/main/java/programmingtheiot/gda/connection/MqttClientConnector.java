@@ -80,6 +80,10 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 	
 	private String  pemFileName = null;
 	private boolean enableEncryption = false;
+	
+	// set when a cloud section asks for TLS and TLS can't be set up; the
+	// client then refuses to connect rather than send credentials in the clear
+	private boolean tlsSetupFailed = false;
 	private boolean useCleanSession = false;
 	private boolean enableAutoReconnect = true;
 
@@ -131,13 +135,14 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 	}
 	
 	/**
-	 * Local-broker client. {@code useAsyncClient} is used as given.
+	 * As in the book: true loads {@code [Cloud.GatewayService]}, false the
+	 * local broker section. {@code useAsyncClient} is read from that section.
 	 * 
-	 * @param useAsyncClient True to create an {@link MqttAsyncClient}.
+	 * @param useCloudGatewayConfig True to load the cloud section.
 	 */
-	public MqttClientConnector(boolean useAsyncClient)
+	public MqttClientConnector(boolean useCloudGatewayConfig)
 	{
-		this((String) null, useAsyncClient);
+		this(useCloudGatewayConfig ? ConfigConst.CLOUD_GATEWAY_SERVICE : null);
 	}
 	
 	/**
@@ -202,6 +207,14 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 	@Override
 	public boolean connectClient()
 	{
+		if (this.tlsSetupFailed) {
+			_Logger.severe(
+				"TLS is required for this connection but could not be set up. Not connecting to: " +
+				this.host);
+			
+			return false;
+		}
+		
 		try {
 			// created here, not in the constructor, so setClientID() still works
 			if (this.mqttAsyncClient == null && this.mqttSyncClient == null) {
@@ -218,10 +231,15 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 				if (! this.mqttAsyncClient.isConnected()) {
 					_Logger.info("MQTT async client connecting to broker: " + this.brokerAddr);
 					
-					this.mqttAsyncClient.connect(this.connOpts, null, this.asyncActionListener);
+					IMqttToken token =
+						this.mqttAsyncClient.connect(this.connOpts, null, this.asyncActionListener);
 					
-					// true means the connect was accepted for processing, not that it finished
-					return true;
+					// Wait (bounded) for CONNACK so the caller can subscribe or
+					// publish straight away. Publishes stay asynchronous.
+					// connectComplete() makes the edge subscriptions.
+					token.waitForCompletion(getActionTimeoutMillis());
+					
+					return this.mqttAsyncClient.isConnected();
 				} else {
 					_Logger.warning("MQTT async client already connected to broker: " + this.brokerAddr);
 				}
@@ -263,9 +281,11 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 				if (this.mqttAsyncClient.isConnected()) {
 					_Logger.info("MQTT async client disconnecting from broker: " + this.brokerAddr);
 					
-					this.mqttAsyncClient.disconnect(null, this.asyncActionListener);
+					IMqttToken token = this.mqttAsyncClient.disconnect(null, this.asyncActionListener);
 					
-					return true;
+					token.waitForCompletion(getActionTimeoutMillis());
+					
+					return ! this.mqttAsyncClient.isConnected();
 				} else {
 					_Logger.warning("MQTT async client already disconnected from broker: " + this.brokerAddr);
 				}
@@ -509,7 +529,7 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 	@Override
 	public void deliveryComplete(IMqttDeliveryToken token)
 	{
-		_Logger.info("Delivered MQTT message with ID: " + token.getMessageId());
+		_Logger.fine("Delivered MQTT message with ID: " + token.getMessageId());
 	}
 
 	/**
@@ -530,6 +550,17 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 
 
 	// private methods
+
+	/**
+	 * How long connectClient() and disconnectClient() wait for the async
+	 * client: Paho's connection timeout, in milliseconds.
+	 * 
+	 * @return The wait in milliseconds.
+	 */
+	private long getActionTimeoutMillis()
+	{
+		return this.connOpts.getConnectionTimeout() * 1000L;
+	}
 
 	/**
 	 * Uses the local broker section when {@code configSectionName} is null or blank.
@@ -599,8 +630,13 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 			initSecureConnectionParameters(configSectionName);
 		}
 		
-		if (configUtil.hasProperty(configSectionName, ConfigConst.CRED_FILE_KEY)) {
-			initCredentialConnectionParameters(configSectionName);
+		// enableAuth decides whether the credentials file is used at all
+		if (configUtil.getBoolean(configSectionName, ConfigConst.ENABLE_AUTH_KEY)) {
+			if (configUtil.hasProperty(configSectionName, ConfigConst.CRED_FILE_KEY)) {
+				initCredentialConnectionParameters(configSectionName);
+			} else {
+				_Logger.warning("enableAuth is set but no credFile is configured: " + configSectionName);
+			}
 		}
 
 		// java.net.URL has no handler for "tcp" or "ssl", so build the address by hand
@@ -651,25 +687,22 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 		try {
 			_Logger.info("Configuring TLS...");
 			
-			if (this.pemFileName != null) {
-				File file = new File(this.pemFileName);
+			if (this.pemFileName == null || this.pemFileName.isBlank()
+				|| ! new File(this.pemFileName).exists()) {
+				handleTlsSetupFailure("PEM file invalid: " + this.pemFileName, null);
 				
-				if (file.exists()) {
-					_Logger.info("PEM file valid. Using secure connection: " + this.pemFileName);
-				} else {
-					this.enableEncryption = false;
-					
-					_Logger.log(
-						Level.WARNING,
-						"PEM file invalid. Using insecure connection: " + this.pemFileName,
-						new Exception());
-					
-					return;
-				}
+				return;
 			}
 			
+			_Logger.info("PEM file valid. Using secure connection: " + this.pemFileName);
+			
+			// loadCertificate() returns null instead of throwing when the PEM can't be read
 			SSLSocketFactory sslFactory =
 				SimpleCertManagementUtil.getInstance().loadCertificate(this.pemFileName);
+			
+			if (sslFactory == null) {
+				throw new IllegalStateException("Could not load certificate: " + this.pemFileName);
+			}
 			
 			this.connOpts.setSocketFactory(sslFactory);
 			
@@ -681,12 +714,28 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 			
 			_Logger.info("TLS enabled.");
 		} catch (Exception e) {
-			_Logger.log(
-				Level.SEVERE,
-				"Failed to initialize secure MQTT connection. Using insecure connection.",
-				e);
+			handleTlsSetupFailure("Failed to initialize secure MQTT connection.", e);
+		}
+	}
+	
+	/**
+	 * A local broker falls back to plaintext, as in the book. A cloud
+	 * section never does: its credentials would go out unencrypted, so
+	 * connectClient() refuses to connect instead.
+	 * 
+	 * @param reason What went wrong.
+	 * @param e The cause, or null.
+	 */
+	private void handleTlsSetupFailure(String reason, Exception e)
+	{
+		this.enableEncryption = false;
+		
+		if (this.useCloudGatewayConfig) {
+			this.tlsSetupFailed = true;
 			
-			this.enableEncryption = false;
+			_Logger.log(Level.SEVERE, reason + " TLS is required for the cloud. Connection disabled.", e);
+		} else {
+			_Logger.log(Level.WARNING, reason + " Using insecure connection.", e);
 		}
 	}
 	
@@ -762,6 +811,15 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 			}
 			
 			return true;
+		} catch (MqttException e) {
+			if (e.getReasonCode() == MqttException.REASON_CODE_MAX_INFLIGHT
+				|| e.getReasonCode() == MqttException.REASON_CODE_CLIENT_NOT_CONNECTED) {
+				// expected back-pressure while the broker is slow or the link
+				// is down; the caller decides whether to retry
+				_Logger.fine("Publish not accepted (" + e.getMessage() + "): " + topicName);
+			} else {
+				_Logger.log(Level.SEVERE, "Failed to publish message to topic: " + topicName, e);
+			}
 		} catch (Exception e) {
 			_Logger.log(Level.SEVERE, "Failed to publish message to topic: " + topicName, e);
 		}

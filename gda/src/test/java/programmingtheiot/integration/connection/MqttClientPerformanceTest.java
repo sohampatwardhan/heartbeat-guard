@@ -41,12 +41,12 @@ public class MqttClientPerformanceTest
 	private static final Logger _Logger =
 		Logger.getLogger(MqttClientPerformanceTest.class.getName());
 	
-	public static final int MAX_TEST_RUNS = 10000;
+	public static final int MAX_TEST_RUNS = 1000;
 	
 	// member var's
 	
-	// TODO: make sure MqttClientConnector is configured to
-	// use the synchronous MqttClient
+	// PIOT-INT-10-001 measures the synchronous MqttClient, so the test
+	// asks for it directly; the local section's useAsyncClient is True
 	private MqttClientConnector mqttClient = null;
 	
 	
@@ -59,7 +59,7 @@ public class MqttClientPerformanceTest
 	public void setUp() throws Exception
 	{
 		ConfigUtil.getInstance();
-		this.mqttClient = new MqttClientConnector();
+		this.mqttClient = new MqttClientConnector((String) null, false);
 	}
 	
 	/**

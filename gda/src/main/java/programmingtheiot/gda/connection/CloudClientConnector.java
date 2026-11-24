@@ -12,6 +12,12 @@
 package programmingtheiot.gda.connection;
 
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.BlockingDeque;
+import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingDeque;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import org.eclipse.paho.client.mqttv3.IMqttMessageListener;
@@ -40,8 +46,14 @@ import programmingtheiot.data.SystemPerformanceData;
  * in this repository.
  * <p>
  * The connector does not subscribe until {@link #onConnect()} runs,
- * because the cloud client is asynchronous and {@link #connectClient()}
- * returns before the broker has accepted the session.
+ * which MqttClientConnector calls once the broker has accepted the session.
+ * <p>
+ * Publishes are throttled (PIOT-GDA-11-004). Each message goes into a
+ * bounded queue, and one message is sent every {@code publishIntervalMillis}
+ * (default 1000) while the session is connected. Ubidots' STEM plan allows
+ * one request per second. A message queued before the connection is up
+ * waits instead of failing. When the queue is full the oldest message is
+ * dropped, so a long outage keeps the newest readings.
  */
 public class CloudClientConnector implements ICloudClient, IConnectionListener
 {
@@ -50,13 +62,34 @@ public class CloudClientConnector implements ICloudClient, IConnectionListener
 	private static final Logger _Logger =
 		Logger.getLogger(CloudClientConnector.class.getName());
 	
+	/** Config key: milliseconds between two publishes to the cloud. */
+	public static final String PUBLISH_INTERVAL_MILLIS_KEY = "publishIntervalMillis";
+	
+	/** Config key: how many messages may wait to be published. */
+	public static final String MAX_QUEUED_MESSAGES_KEY = "maxQueuedMessages";
+	
+	public static final long DEFAULT_PUBLISH_INTERVAL_MILLIS = 1000L;
+	public static final int  DEFAULT_MAX_QUEUED_MESSAGES = 100;
+	
+	private static final long MAX_BACK_OFF_MILLIS = 60000L;
+	
 	// private var's
 	
 	private String topicPrefix = "";
 	private MqttClientConnector mqttClient = null;
 	private IDataMessageListener dataMsgListener = null;
 	private int qosLevel = 1;
-	private String ledTopic = null;
+	
+	// written on Paho's callback thread, read on the caller's thread
+	private volatile String ledTopic = null;
+	
+	private long publishIntervalMillis = DEFAULT_PUBLISH_INTERVAL_MILLIS;
+	
+	// back-off after failed publishes; only the scheduler thread touches these
+	private int  consecutiveFailures = 0;
+	private long nextAttemptMillis = 0L;
+	private BlockingDeque<CloudMessage> publishQueue = null;
+	private ScheduledExecutorService publishScheduler = null;
 	
 	
 	// constructors
@@ -88,28 +121,60 @@ public class CloudClientConnector implements ICloudClient, IConnectionListener
 			// most cloud MQTT brokers allow only QoS 0 and 1
 			this.qosLevel = 1;
 		}
+		
+		this.publishIntervalMillis =
+			configUtil.getInteger(
+				ConfigConst.CLOUD_GATEWAY_SERVICE, PUBLISH_INTERVAL_MILLIS_KEY,
+				(int) DEFAULT_PUBLISH_INTERVAL_MILLIS);
+		
+		if (this.publishIntervalMillis < 100) {
+			this.publishIntervalMillis = DEFAULT_PUBLISH_INTERVAL_MILLIS;
+		}
+		
+		int maxQueued =
+			configUtil.getInteger(
+				ConfigConst.CLOUD_GATEWAY_SERVICE, MAX_QUEUED_MESSAGES_KEY, DEFAULT_MAX_QUEUED_MESSAGES);
+		
+		if (maxQueued < 1) {
+			maxQueued = DEFAULT_MAX_QUEUED_MESSAGES;
+		}
+		
+		this.publishQueue = new LinkedBlockingDeque<>(maxQueued);
 	}
 	
 	
 	// public methods
 	
 	/**
-	 * Creates the cloud {@link MqttClientConnector} on the first call
-	 * and asks it to connect. With the async client this returns before
-	 * the session is up. {@link #onConnect()} does the subscribe.
+	 * Creates the cloud {@link MqttClientConnector} on the first call,
+	 * starts the publish scheduler and connects. connectClient() waits
+	 * (bounded) for the broker, and {@link #onConnect()} does the subscribe.
 	 * 
-	 * @return True when the connect call was accepted.
+	 * @return True when the cloud session is up.
 	 */
 	@Override
-	public boolean connectClient()
+	public synchronized boolean connectClient()
 	{
 		if (this.mqttClient == null) {
-			this.mqttClient = new MqttClientConnector(ConfigConst.CLOUD_GATEWAY_SERVICE, true);
+			// true: use [Cloud.GatewayService], as in the book
+			this.mqttClient = new MqttClientConnector(true);
 			this.mqttClient.setConnectionListener(this);
 			
 			if (this.dataMsgListener != null) {
 				this.mqttClient.setDataMessageListener(this.dataMsgListener);
 			}
+		}
+		
+		if (this.publishScheduler == null || this.publishScheduler.isShutdown()) {
+			this.publishScheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
+				Thread thread = new Thread(runnable, "CloudPublishScheduler");
+				thread.setDaemon(true);
+				return thread;
+			});
+			
+			this.publishScheduler.scheduleWithFixedDelay(
+				this::publishNextQueuedMessage,
+				this.publishIntervalMillis, this.publishIntervalMillis, TimeUnit.MILLISECONDS);
 		}
 		
 		return this.mqttClient.connectClient();
@@ -122,8 +187,18 @@ public class CloudClientConnector implements ICloudClient, IConnectionListener
 	 * @return True when disconnect was accepted.
 	 */
 	@Override
-	public boolean disconnectClient()
+	public synchronized boolean disconnectClient()
 	{
+		if (this.publishScheduler != null) {
+			this.publishScheduler.shutdownNow();
+			this.publishScheduler = null;
+		}
+		
+		if (! this.publishQueue.isEmpty()) {
+			_Logger.info("Dropping " + this.publishQueue.size() + " unsent cloud message(s) on disconnect.");
+			this.publishQueue.clear();
+		}
+		
 		if (this.mqttClient != null && this.mqttClient.isConnected()) {
 			if (this.ledTopic != null) {
 				this.mqttClient.unsubscribeFromTopic(this.ledTopic);
@@ -133,6 +208,22 @@ public class CloudClientConnector implements ICloudClient, IConnectionListener
 		}
 		
 		return false;
+	}
+	
+	/**
+	 * @return True when the cloud MQTT session is up.
+	 */
+	public boolean isConnected()
+	{
+		return (this.mqttClient != null && this.mqttClient.isConnected());
+	}
+	
+	/**
+	 * @return How many messages are waiting to be published.
+	 */
+	public int getQueuedMessageCount()
+	{
+		return this.publishQueue.size();
 	}
 	
 	/**
@@ -156,7 +247,8 @@ public class CloudClientConnector implements ICloudClient, IConnectionListener
 		
 		String adJson = DataUtil.getInstance().actuatorDataToTimeAndValueJson(ad);
 		
-		this.publishMessageToCloud(this.ledTopic, adJson);
+		// front of the queue, so the variable is created before older readings go out
+		enqueueMessage(new CloudMessage(this.ledTopic, adJson), true);
 		this.mqttClient.subscribeToTopic(this.ledTopic, this.qosLevel, ledListener);
 	}
 	
@@ -176,7 +268,7 @@ public class CloudClientConnector implements ICloudClient, IConnectionListener
 	 * 
 	 * @param resource The edge resource the reading came from.
 	 * @param data The reading. Null is rejected.
-	 * @return True when the publish call was accepted.
+	 * @return True when the message was queued for publishing.
 	 */
 	@Override
 	public boolean sendEdgeDataToCloud(ResourceNameEnum resource, SensorData data)
@@ -196,7 +288,7 @@ public class CloudClientConnector implements ICloudClient, IConnectionListener
 	 * 
 	 * @param resource The edge resource the reading came from.
 	 * @param data The performance reading. Null is rejected.
-	 * @return True when both publishes were accepted.
+	 * @return True when both messages were queued for publishing.
 	 */
 	@Override
 	public boolean sendEdgeDataToCloud(ResourceNameEnum resource, SystemPerformanceData data)
@@ -346,25 +438,121 @@ public class CloudClientConnector implements ICloudClient, IConnectionListener
 		return publishMessageToCloud(topicName, payload);
 	}
 	
+	/**
+	 * Queues a message for the publish scheduler.
+	 * 
+	 * @param topicName The cloud topic.
+	 * @param payload The JSON payload.
+	 * @return True when the message was queued; false when the client
+	 * was never created or the topic or payload is missing.
+	 */
 	private boolean publishMessageToCloud(String topicName, String payload)
 	{
-		if (this.mqttClient == null || payload == null) {
-			_Logger.warning("Cannot publish to cloud. Client or payload is null. Topic: " + topicName);
+		if (this.mqttClient == null || topicName == null || topicName.isEmpty() || payload == null) {
+			_Logger.warning("Cannot publish to cloud. Client, topic or payload is missing. Topic: " + topicName);
 			return false;
 		}
 		
-		try {
-			_Logger.finest("Publishing payload value(s) to CSP: " + topicName);
+		return enqueueMessage(new CloudMessage(topicName, payload), false);
+	}
+	
+	/**
+	 * Adds a message to the queue. When the queue is full the oldest
+	 * message is dropped to make room.
+	 * 
+	 * @param msg The message.
+	 * @param atFront True to send this message next.
+	 * @return Always true; the message is in the queue.
+	 */
+	private boolean enqueueMessage(CloudMessage msg, boolean atFront)
+	{
+		boolean added = atFront ? this.publishQueue.offerFirst(msg) : this.publishQueue.offerLast(msg);
+		
+		while (! added) {
+			CloudMessage dropped = this.publishQueue.pollFirst();
 			
-			this.mqttClient.publishMessage(
-				topicName, payload.getBytes(StandardCharsets.UTF_8), this.qosLevel);
+			if (dropped != null) {
+				_Logger.warning("Cloud publish queue full. Dropping oldest message for: " + dropped.topicName);
+			}
 			
-			return true;
-		} catch (Exception e) {
-			_Logger.warning("Failed to publish message to CSP: " + topicName);
+			added = atFront ? this.publishQueue.offerFirst(msg) : this.publishQueue.offerLast(msg);
 		}
 		
-		return false;
+		_Logger.finest("Queued payload for CSP: " + msg.topicName + ". Waiting: " + this.publishQueue.size());
+		
+		return true;
+	}
+	
+	/**
+	 * Run by the scheduler: sends the oldest queued message when the
+	 * session is up. A failed publish stays at the front and is tried
+	 * again on the next tick.
+	 */
+	private void publishNextQueuedMessage()
+	{
+		try {
+			if (this.mqttClient == null || ! this.mqttClient.isConnected()) {
+				return;
+			}
+			
+			if (System.currentTimeMillis() < this.nextAttemptMillis) {
+				return;
+			}
+			
+			CloudMessage msg = this.publishQueue.peekFirst();
+			
+			if (msg == null) {
+				return;
+			}
+			
+			boolean sent =
+				this.mqttClient.publishMessage(
+					msg.topicName, msg.payload.getBytes(StandardCharsets.UTF_8), this.qosLevel);
+			
+			if (sent) {
+				this.publishQueue.remove(msg);
+				_Logger.finest("Published payload to CSP: " + msg.topicName);
+				
+				if (this.consecutiveFailures > 0) {
+					_Logger.info(
+						"Cloud publishing resumed after " + this.consecutiveFailures + " failed attempt(s).");
+					this.consecutiveFailures = 0;
+				}
+			} else {
+				this.consecutiveFailures++;
+				
+				// 2 s, 4 s, 8 s ... up to 60 s between attempts while the
+				// broker isn't accepting publishes
+				long backOffMillis =
+					Math.min(MAX_BACK_OFF_MILLIS, this.publishIntervalMillis << Math.min(this.consecutiveFailures, 6));
+				
+				this.nextAttemptMillis = System.currentTimeMillis() + backOffMillis;
+				
+				if (this.consecutiveFailures == 1) {
+					_Logger.warning(
+						"Cloud publishing stalled. Retrying with back-off. Waiting: " +
+						this.publishQueue.size() + ". Topic: " + msg.topicName);
+				}
+			}
+		} catch (Exception e) {
+			// an exception here would stop the scheduler for good
+			_Logger.log(Level.WARNING, "Unexpected error publishing to CSP.", e);
+		}
+	}
+	
+	/**
+	 * A topic and payload waiting to be published.
+	 */
+	private static final class CloudMessage
+	{
+		private final String topicName;
+		private final String payload;
+		
+		CloudMessage(String topicName, String payload)
+		{
+			this.topicName = topicName;
+			this.payload = payload;
+		}
 	}
 	
 	/**
@@ -422,7 +610,8 @@ public class CloudClientConnector implements ICloudClient, IConnectionListener
 				actuatorData.setTypeID(this.typeID);
 				actuatorData.setName(this.itemName);
 				
-				int val = (int) actuatorData.getValue();
+				// round, so a value such as 0.9999 still counts as ON
+				int val = Math.round(actuatorData.getValue());
 				
 				switch (val) {
 				case ConfigConst.ON_COMMAND:
@@ -448,7 +637,11 @@ public class CloudClientConnector implements ICloudClient, IConnectionListener
 						ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE, jsonData);
 				}
 			} catch (Exception e) {
-				_Logger.warning("Failed to convert message payload to ActuatorData.");
+				_Logger.log(
+					Level.WARNING,
+					"Failed to convert message payload to ActuatorData. Topic: " + topic +
+					". Payload: " + new String(message.getPayload(), StandardCharsets.UTF_8),
+					e);
 			}
 		}
 	}

@@ -42,14 +42,14 @@ import programmingtheiot.gda.system.SystemPerformanceManager;
 
 /**
  * Central data hub for the GDA. Owns the SystemPerformanceManager, the
- * MQTT client (MqttClientConnector), and the CoAP server
- * (CoapServerGateway). Later labs add the CoAP client, cloud, and
- * persistence connections.
+ * MQTT client (MqttClientConnector), the CoAP server (CoapServerGateway)
+ * and the cloud client (CloudClientConnector).
  * <p>
  * Implements IDataMessageListener – each manager and connection sends its
- * data here, and this class decides what to do with it. For now each
- * message is logged and (for sensor and system performance data)
- * converted to JSON for the future upstream transmission.
+ * data here, and this class decides what to do with it. Humidity readings
+ * from the CDA go through the Lab 10 humidifier rule, which can send an
+ * ActuatorData command back to the CDA. Sensor and system performance
+ * data are passed on to the cloud client when it is enabled (Lab 11).
  */
 public class DeviceDataManager implements IDataMessageListener
 {
@@ -86,6 +86,9 @@ public class DeviceDataManager implements IDataMessageListener
 	private float   nominalHumiditySetting   = 40.0f;
 	private float   triggerHumidifierFloor   = 30.0f;
 	private float   triggerHumidifierCeiling = 50.0f;
+	
+	// QoS for commands published to the CDA, from [Mqtt.GatewayService] defaultQoS
+	private int     actuatorCommandQos = ConfigConst.DEFAULT_QOS;
 	
 	// constructors
 	
@@ -343,10 +346,11 @@ public class DeviceDataManager implements IDataMessageListener
 	
 	/**
 	 * Starts the manager and everything it owns (each only if enabled). The
-	 * MQTT client connects to the broker and subscribes to the GDA management
-	 * status topic and the CDA's actuator response, sensor and system
-	 * performance topics, then the SystemPerformanceManager starts. When
-	 * the CoAP server is enabled it is started as well.
+	 * MQTT client connects to the broker; MqttClientConnector subscribes to
+	 * the CDA's actuator response, sensor and system performance topics once
+	 * the connection completes. The cloud client connects next, then the
+	 * SystemPerformanceManager starts. When the CoAP server is enabled it is
+	 * started as well.
 	 *
 	 */
 	public void startManager()
@@ -355,7 +359,8 @@ public class DeviceDataManager implements IDataMessageListener
 
 		if (this.mqttClient != null) {
 			if (this.mqttClient.connectClient()) {
-				_Logger.info("Successfully connected MQTT client to broker.");
+				// with the async client this only means the connect was accepted
+				_Logger.info("MQTT client connect request accepted.");
 				
 				// Subscriptions to the CDA topics are made by MqttClientConnector
 				// once the connection completes, so they are not repeated here.
@@ -389,7 +394,7 @@ public class DeviceDataManager implements IDataMessageListener
 	/**
 	 * Stops the manager and everything it owns (each only if enabled). The
 	 * SystemPerformanceManager stops first, then the MQTT client unsubscribes
-	 * from the topics subscribed to in {@link #startManager()} and disconnects.
+	 * from the CDA topics MqttClientConnector subscribed to and disconnects.
 	 * When the CoAP server is enabled it is stopped as well.
 	 *
 	 */
@@ -458,7 +463,7 @@ public class DeviceDataManager implements IDataMessageListener
 		if (this.enableMqttClient) {
 			this.mqttClient = new MqttClientConnector();
 
-			// not used until Lab Module 10, when incoming messages are passed on
+			// the connector passes incoming CDA messages on to this manager
 			this.mqttClient.setDataMessageListener(this);
 		}
 		
@@ -548,98 +553,133 @@ public class DeviceDataManager implements IDataMessageListener
 		if (this.humidityMaxTimePastThreshold < 10 || this.humidityMaxTimePastThreshold > 7200) {
 			this.humidityMaxTimePastThreshold = 300;
 		}
+		
+		if (this.triggerHumidifierFloor >= this.nominalHumiditySetting
+			|| this.nominalHumiditySetting >= this.triggerHumidifierCeiling) {
+			_Logger.warning(
+				"Humidity rule needs floor < nominal < ceiling. Using 30 / 40 / 50 instead of " +
+				this.triggerHumidifierFloor + " / " + this.nominalHumiditySetting + " / " +
+				this.triggerHumidifierCeiling);
+			
+			this.triggerHumidifierFloor   = 30.0f;
+			this.nominalHumiditySetting   = 40.0f;
+			this.triggerHumidifierCeiling = 50.0f;
+		}
+		
+		this.actuatorCommandQos =
+			configUtil.getInteger(
+				ConfigConst.MQTT_GATEWAY_SERVICE, ConfigConst.DEFAULT_QOS_KEY, ConfigConst.DEFAULT_QOS);
+		
+		if (this.actuatorCommandQos < 0 || this.actuatorCommandQos > 2) {
+			this.actuatorCommandQos = ConfigConst.DEFAULT_QOS;
+		}
 	}
 	
 	/**
 	 * Sends an ON or OFF humidifier command when humidity stays outside
 	 * the configured floor or ceiling for {@code humidityMaxTimePastThreshold}
-	 * seconds. A later reading inside the range turns an ON command back off.
+	 * seconds. The timer starts with the first reading outside the range.
+	 * It restarts when a reading comes back inside the range or crosses to
+	 * the other side (floor to ceiling, or the reverse), so only a reading
+	 * that stays on one side for the whole window sends a command.
+	 * While the humidifier is ON, a reading at or above nominal (which
+	 * includes one above the ceiling) sends OFF straight away.
+	 * Synchronized because MQTT and CoAP threads can both deliver readings.
 	 * This is the exercise's basic check, not a full controller.
 	 * 
 	 * @param resource The resource the reading came from.
 	 * @param data The humidity reading.
 	 */
-	private void handleHumiditySensorAnalysis(ResourceNameEnum resource, SensorData data)
+	private synchronized void handleHumiditySensorAnalysis(ResourceNameEnum resource, SensorData data)
 	{
 		_Logger.fine(
 			"Analyzing humidity data from CDA: " + data.getLocationID() + ". Value: " + data.getValue());
 		
-		boolean isLow  = data.getValue() < this.triggerHumidifierFloor;
-		boolean isHigh = data.getValue() > this.triggerHumidifierCeiling;
+		float   value  = data.getValue();
+		boolean isLow  = value < this.triggerHumidifierFloor;
+		boolean isHigh = value > this.triggerHumidifierCeiling;
 		
-		if (isLow || isHigh) {
-			_Logger.fine("Humidity data from CDA exceeds nominal range.");
+		// PIOT-GDA-10-003: turn the humidifier off once the reading itself
+		// is back at nominal. Above the ceiling is past nominal too.
+		if (this.lastKnownHumidifierCommand == ConfigConst.ON_COMMAND
+			&& value >= this.nominalHumiditySetting) {
+			_Logger.info("Humidity nominal value reached. Sending OFF actuation event to CDA.");
 			
-			if (this.latestHumiditySensorData == null) {
-				this.latestHumiditySensorData = data;
-				this.latestHumiditySensorTimeStamp = getDateTimeFromData(data);
-				
-				_Logger.fine(
-					"Starting humidity nominal exception timer. Waiting for seconds: " +
-					this.humidityMaxTimePastThreshold);
-				
-				return;
-			} else {
-				OffsetDateTime curHumiditySensorTimeStamp = getDateTimeFromData(data);
-				
-				long diffSeconds =
-					ChronoUnit.SECONDS.between(
-						this.latestHumiditySensorTimeStamp, curHumiditySensorTimeStamp);
-				
-				_Logger.fine("Checking Humidity value exception time delta: " + diffSeconds);
-				
-				if (diffSeconds >= this.humidityMaxTimePastThreshold) {
-					ActuatorData ad = new ActuatorData();
-					ad.setName(ConfigConst.HUMIDIFIER_ACTUATOR_NAME);
-					ad.setLocationID(data.getLocationID());
-					ad.setTypeID(ConfigConst.HUMIDIFIER_ACTUATOR_TYPE);
-					ad.setValue(this.nominalHumiditySetting);
-					
-					if (isLow) {
-						ad.setCommand(ConfigConst.ON_COMMAND);
-					} else if (isHigh) {
-						ad.setCommand(ConfigConst.OFF_COMMAND);
-					}
-					
-					_Logger.info("Humidity exceptional value reached. Sending actuation event to CDA: " + ad);
-					
-					this.lastKnownHumidifierCommand = ad.getCommand();
-					sendActuatorCommandtoCda(ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE, ad);
-					
-					this.latestHumidifierActuatorData = ad;
-					this.latestHumiditySensorData = null;
-					this.latestHumiditySensorTimeStamp = null;
-				}
-			}
-		} else if (this.lastKnownHumidifierCommand == ConfigConst.ON_COMMAND) {
-			if (this.latestHumidifierActuatorData != null) {
-				// The command's own value was set to the nominal setpoint, so
-				// comparing it with nominalHumiditySetting is always true.
-				// PIOT-GDA-10-003 says to turn the humidifier off once the
-				// humidity reading itself returns to nominal. A reading that
-				// is only back above the floor is not there yet.
-				if (data.getValue() >= this.nominalHumiditySetting) {
-					this.latestHumidifierActuatorData.setCommand(ConfigConst.OFF_COMMAND);
-					
-					_Logger.info(
-						"Humidity nominal value reached. Sending OFF actuation event to CDA: " +
-						this.latestHumidifierActuatorData);
-					
-					sendActuatorCommandtoCda(
-						ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE, this.latestHumidifierActuatorData);
-					
-					this.lastKnownHumidifierCommand = this.latestHumidifierActuatorData.getCommand();
-					this.latestHumidifierActuatorData = null;
-					this.latestHumiditySensorData = null;
-					this.latestHumiditySensorTimeStamp = null;
-				} else {
-					_Logger.fine("Humidifier is still on. Not yet at nominal levels (OK).");
-				}
-			} else {
-				_Logger.warning(
-					"ActuatorData for humidifier is null. Can't send the OFF command.");
-			}
+			sendHumidifierCommand(data, ConfigConst.OFF_COMMAND);
+			resetHumidityTimer();
+			
+			return;
 		}
+		
+		if (! isLow && ! isHigh) {
+			if (this.latestHumiditySensorData != null) {
+				_Logger.fine("Humidity back inside the floor and ceiling. Timer reset.");
+			}
+			
+			resetHumidityTimer();
+			
+			return;
+		}
+		
+		_Logger.fine("Humidity data from CDA exceeds nominal range.");
+		
+		boolean timerWasLow =
+			this.latestHumiditySensorData != null
+			&& this.latestHumiditySensorData.getValue() < this.triggerHumidifierFloor;
+		
+		if (this.latestHumiditySensorData == null || timerWasLow != isLow) {
+			this.latestHumiditySensorData = data;
+			this.latestHumiditySensorTimeStamp = getDateTimeFromData(data);
+			
+			_Logger.fine(
+				"Starting humidity nominal exception timer. Waiting for seconds: " +
+				this.humidityMaxTimePastThreshold);
+			
+			return;
+		}
+		
+		long diffSeconds =
+			ChronoUnit.SECONDS.between(this.latestHumiditySensorTimeStamp, getDateTimeFromData(data));
+		
+		_Logger.fine("Checking Humidity value exception time delta: " + diffSeconds);
+		
+		if (diffSeconds >= this.humidityMaxTimePastThreshold) {
+			_Logger.info("Humidity exceptional value reached. Sending actuation event to CDA.");
+			
+			sendHumidifierCommand(data, isLow ? ConfigConst.ON_COMMAND : ConfigConst.OFF_COMMAND);
+			resetHumidityTimer();
+		}
+	}
+	
+	/**
+	 * Builds a new humidifier command for the reading's location and
+	 * sends it to the CDA. The value is the nominal setpoint.
+	 * 
+	 * @param data The reading that caused the command.
+	 * @param command ON or OFF.
+	 */
+	private void sendHumidifierCommand(SensorData data, int command)
+	{
+		ActuatorData ad = new ActuatorData();
+		ad.setName(ConfigConst.HUMIDIFIER_ACTUATOR_NAME);
+		ad.setLocationID(data.getLocationID());
+		ad.setTypeID(ConfigConst.HUMIDIFIER_ACTUATOR_TYPE);
+		ad.setValue(this.nominalHumiditySetting);
+		ad.setCommand(command);
+		
+		this.lastKnownHumidifierCommand = command;
+		this.latestHumidifierActuatorData = ad;
+		
+		sendActuatorCommandtoCda(ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE, ad);
+	}
+	
+	/**
+	 * Clears the out-of-range timer.
+	 */
+	private void resetHumidityTimer()
+	{
+		this.latestHumiditySensorData = null;
+		this.latestHumiditySensorTimeStamp = null;
 	}
 	
 	/**
@@ -664,7 +704,7 @@ public class DeviceDataManager implements IDataMessageListener
 		if (this.enableMqttClient && this.mqttClient != null) {
 			String jsonData = DataUtil.getInstance().actuatorDataToJson(data);
 			
-			if (this.mqttClient.publishMessage(resource, jsonData, ConfigConst.DEFAULT_QOS)) {
+			if (this.mqttClient.publishMessage(resource, jsonData, this.actuatorCommandQos)) {
 				_Logger.info("Published ActuatorData command from GDA to CDA: " + data.getCommand());
 			} else {
 				_Logger.warning(

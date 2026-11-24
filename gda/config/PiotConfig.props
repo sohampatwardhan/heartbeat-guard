@@ -13,16 +13,19 @@
 [Cloud.GatewayService]
 credFile       = ./cred/PiotCloudCred.props
 certFile       = ./cert/PiotCloudCert.pem
-host           = localhost
+host           = industrial.api.ubidots.com
 port           = 1883
 securePort     = 8883
-defaultQoS     = 0
+defaultQoS     = 1
 keepAlive      = 60
 useAsyncClient = True
 enableAuth     = True
 enableCrypt    = True
-baseUrl        = 
-baseTopic      = 
+baseUrl        = https://industrial.api.ubidots.com/api/v1.6/
+baseTopic      = /v1.6/devices/
+# throttling for the cloud service (Ubidots STEM allows 1 request/s)
+publishIntervalMillis = 1000
+maxQueuedMessages     = 100
 
 #
 # SMTP client configuration information
@@ -44,11 +47,11 @@ certFile       = ./cert/PiotMqttLocalCertFile.pem
 host           = localhost
 port           = 1883
 securePort     = 8883
-defaultQoS     = 0
+defaultQoS     = 1
 keepAlive      = 60
 enableAuth     = False
 enableCrypt    = False
-useAsyncClient = False
+useAsyncClient = True
 
 #
 # CoAP client and server configuration information
