@@ -23,7 +23,7 @@ Needs a TeX Live install with `xelatex` and `latexmk`.
 make slides
 ```
 
-The deck uses the Inter font if it is installed and falls back to the default font otherwise.
+The deck uses Space Grotesk, the same typeface as [sohampatwardhan.github.io](https://sohampatwardhan.github.io). The font files are bundled in `slides/fonts/` under the SIL Open Font License, so no install is needed.
 
 ## License
 
