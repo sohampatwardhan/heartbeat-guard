@@ -14,20 +14,26 @@
 \definecolor{navytwo}{HTML}{16316E}
 \definecolor{gold}{HTML}{FFB400}
 \definecolor{orange}{HTML}{FF7A1A}
-\setbeamercolor{background canvas}{bg=navy}
-\setbeamercolor{normal text}{fg=white,bg=navy}
-\setbeamercolor{structure}{fg=gold}
-\setbeamercolor{alerted text}{fg=gold}
+\definecolor{paper}{HTML}{F7F8FB}
+\setbeamercolor{background canvas}{bg=paper}
+\setbeamercolor{normal text}{fg=navy,bg=paper}
+\setbeamercolor{structure}{fg=navy}
+\setbeamercolor{alerted text}{fg=orange}
 \setbeamercolor{title}{fg=white,bg=navy}
 \setbeamercolor{subtitle}{fg=gold}
-\setbeamercolor{itemize item}{fg=gold}
-\setbeamercolor{itemize subitem}{fg=gold}
-\setbeamercolor{enumerate item}{fg=gold}
+\setbeamercolor{frametitle}{fg=white,bg=navy}
+\setbeamercolor{itemize item}{fg=orange}
+\setbeamercolor{itemize subitem}{fg=orange}
+\setbeamercolor{enumerate item}{fg=orange}
 \setbeamertemplate{frametitle}{%
-  \vspace{0.6em}%
-  {\usebeamerfont{frametitle}\color{white}\insertframetitle\par}%
-  \vspace{0.15em}{\color{gold}\hrule height 2pt}\vspace{0.4em}}
-\setbeamertemplate{footline}{\hfill\scriptsize\color{gold}\insertframenumber\hspace{1em}\vspace{0.6em}}
+  \nointerlineskip
+  \begin{beamercolorbox}[wd=\paperwidth,ht=1.9em,dp=0.55em,leftskip=1cm]{frametitle}
+    \usebeamerfont{frametitle}\insertframetitle
+  \end{beamercolorbox}%
+  \nointerlineskip
+  {\color{gold}\rule{\paperwidth}{3pt}}\par
+  \vspace{0.2em}}
+\setbeamertemplate{footline}{\hfill\scriptsize\color{navy}\insertframenumber\hspace{1em}\vspace{0.6em}}
 \usepackage{graphicx}
 \usepackage{tikz}
 \usetikzlibrary{positioning,arrows.meta,fit,backgrounds}
@@ -41,8 +47,11 @@
 \begin{document}
 
 {
+\setbeamercolor{background canvas}{bg=navy}
+\setbeamercolor{normal text}{fg=white,bg=navy}
 \setbeamertemplate{footline}{}
 \begin{frame}[plain]
+  \usebeamercolor[fg]{normal text}
   \titlepage
 \end{frame}
 }
@@ -74,7 +83,7 @@
 
 \begin{frame}{How: system block diagram}
   \centering
-  \resizebox{\textwidth}{!}{\begin{tikzpicture}[background rectangle/.style={fill=navy,rounded corners=6pt},show background rectangle,inner frame sep=8pt,
+  \resizebox{0.9\textwidth}{!}{\begin{tikzpicture}[background rectangle/.style={fill=navy,rounded corners=6pt},show background rectangle,inner frame sep=8pt,
     box/.style={draw=gold,very thick,rounded corners=3pt,align=center,minimum height=1.5cm,text width=2.7cm,fill=navytwo,text=white,font=\footnotesize},
     lab/.style={font=\scriptsize,align=center,fill=navy,inner sep=1pt,text=white},
     arr/.style={-{Stealth},very thick,white}]
@@ -91,7 +100,7 @@
   \draw[arr,dashed,orange] (atk.north) -- node[lab,right,xshift=2pt]{interferes} (br.south);
   \node[font=\scriptsize,above=0.05cm of cda.north west,anchor=south west]{All links are MQTT};
 \end{tikzpicture}}
-  \vspace{0.4em}
+  \vspace{0.1em}
   \begin{itemize}
     \item The heartbeat travels with each reading: device id, sequence number, last sequence number, time.
     \item The GDA only reports health and sends commands; the CDA stays the source of readings.
