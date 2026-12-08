@@ -25,6 +25,10 @@ make slides
 
 The deck uses the Inter font if it is installed and falls back to the default font otherwise.
 
+## License
+
+MIT. See [LICENSE](LICENSE).
+
 ## Course
 
 TELE 6530 Connected Devices, Northeastern University. Course exercise code lives in separate repositories.
