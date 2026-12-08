@@ -11,6 +11,7 @@ A simulated energy device (the CDA) sends power readings and a heartbeat over MQ
 | Path | What it holds |
 | --- | --- |
 | `slides/` | Beamer slides for the proposal review, plus `diagrams/` (Mermaid sources and rendered PDFs) |
+| `slides/template/` | PowerPoint template (`.potx`) in the same design, plus the scripts that build it |
 | `.github/workflows/` | CI that builds the slides |
 | `AGENTS.md`, `CLAUDE.md` | Instructions for AI coding agents |
 | `.claude/skills/` | Repo-scoped agent skills (building slides, rendering diagrams) |
