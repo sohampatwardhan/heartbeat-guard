@@ -28,7 +28,7 @@ const footnote = (slide, text) =>
     isTextBox: true, objectName: "Footnote",
   });
 const REF1 = "[1] A. Hariri, N. Giannelos, and B. Arief, \u201CSelective forwarding attack on IoT home security kits,\u201D Computer Security, Springer, 2020, pp. 360\u2013373.";
-const REF2 = "[2] S. Patwardhan, \u201CIoT-based home energy monitoring and control system,\u201D B.Eng. thesis, Univ. Nottingham, 2024.";
+const REF2 = "[2] S. Patwardhan, \u201CIoT-based home energy monitoring and control system,\u201D B.Eng. project dissertation, Univ. Nottingham, 2024.";
 const REF3 = "[3] C. Jin, Z. Yang, M. van Dijk, and J. Zhou, \u201CProof of aliveness,\u201D in Proc. ACSAC, San Juan, PR, USA, Dec. 2019, pp. 1\u201316.";
 const diagram = (name) => path.join(__dirname, "..", "diagrams", name);
 
@@ -224,7 +224,7 @@ s.addText(
     { text: " (Lecture Notes Comput. Sci.), S. Katsikas ", options: {} },
     { text: "et al.", options: { italic: true } },
     { text: ", Eds. Cham, Switzerland: Springer, 2020, pp. 360\u2013373, doi: 10.1007/978-3-030-42048-2_23.", options: { breakLine: true } },
-    { text: "[2] S. Patwardhan, \u201CIoT-based home energy monitoring and control system,\u201D B.Eng. (Hons.) thesis, Dept. Elect. Electron. Eng., Univ. Nottingham, Nottingham, U.K., 2024. [Online]. Available: https://github.com/sohampatwardhan/IoT-Home-Energy-Monitoring-Control", options: { bullet: false, paraSpaceAfter: 8, breakLine: true } },
+    { text: "[2] S. Patwardhan, \u201CIoT-based home energy monitoring and control system,\u201D B.Eng. (Hons.) project dissertation, Dept. Elect. Electron. Eng., Univ. Nottingham, Nottingham, U.K., 2024. [Online]. Available: https://github.com/sohampatwardhan/IoT-Home-Energy-Monitoring-Control", options: { bullet: false, paraSpaceAfter: 8, breakLine: true } },
     { text: "[3] C. Jin, Z. Yang, M. van Dijk, and J. Zhou, \u201CProof of aliveness,\u201D in ", options: { bullet: false } },
     { text: "Proc. 35th Annu. Comput. Secur. Appl. Conf. (ACSAC)", options: { italic: true } },
     { text: ", San Juan, PR, USA, Dec. 2019, pp. 1\u201316, doi: 10.1145/3359789.3359827.", options: {} },
