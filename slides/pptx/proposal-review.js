@@ -57,12 +57,12 @@ footnote(s, REF1);
 
 // 3. Why I care
 s = add("Title and Body");
-s.addNotes("My undergraduate dissertation [2] built a home energy monitor: ESP32 and Pico W nodes, MQTT to a Raspberry Pi hub. Section 4.3 listed three things I did not finish: handling network failures gracefully, securing data across the communication path, and alerting the user. This project goes after those gaps with the course stack, so it is a follow-on. TELE 7945 is related but separate: device level on ESP32-C6 boards, while this is an application-level check on the CDA, GDA and Ubidots. If asked whether it is the same project: different layer, different boards, different code. About 1 minute.");
+s.addNotes("My undergraduate dissertation [2] built a home energy monitor: ESP32 and Pico W nodes, MQTT to a Raspberry Pi hub. Section 4.3, Validation of Specifications, marks three requirements as not met: handling network failures gracefully, securing data across the communication path, and alerting the user. This project goes after those gaps with the course stack, so it is a follow-on. TELE 7945 is related but separate: device level on ESP32-C6 boards, while this is an application-level check on the CDA, GDA and Ubidots. If asked whether it is the same project: different layer, different boards, different code. About 1 minute.");
 s.addText("Why I care", { placeholder: "title" });
 s.addText(
   [
     bullet("My undergraduate dissertation [2] built a home energy monitor: ESP32 and Pico W nodes, MQTT to a Raspberry Pi hub."),
-    bullet("Three things in Section 4.3 were left unmet:"),
+    bullet("Three requirements in Section 4.3, \u201CValidation of Specifications\u201D, were left unmet:"),
     bullet("handling network failures gracefully", { indentLevel: 1 }),
     bullet("securing data across the communication path", { indentLevel: 1 }),
     bullet("alerting the user", { indentLevel: 1 }),
