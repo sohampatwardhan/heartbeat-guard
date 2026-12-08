@@ -21,16 +21,27 @@ const last = (item) => {
   delete item.options.breakLine;
   return item;
 };
+// Footnote at the bottom left of a slide that cites a reference (full entries are on the References slide).
+const footnote = (slide, text) =>
+  slide.addText(text, {
+    x: MX, y: 6.85, w: CW - 1.4, h: 0.4, fontSize: 11, italic: true, color: C.text2, margin: 0, valign: "middle",
+    isTextBox: true, objectName: "Footnote",
+  });
+const REF1 = "[1] A. Hariri, N. Giannelos, and B. Arief, \u201CSelective forwarding attack on IoT home security kits,\u201D Computer Security, Springer, 2020, pp. 360\u2013373.";
+const REF2 = "[2] S. Patwardhan, \u201CIoT-based home energy monitoring and control system,\u201D B.Eng. thesis, Univ. Nottingham, 2024.";
+const REF3 = "[3] C. Jin, Z. Yang, M. van Dijk, and J. Zhou, \u201CProof of aliveness,\u201D in Proc. ACSAC, San Juan, PR, USA, Dec. 2019, pp. 1\u201316.";
 const diagram = (name) => path.join(__dirname, "..", "diagrams", name);
 
 // 1. Title
 let s = add("Title");
+s.addNotes("Name, program (MS Cyber-Physical Systems), project name: Heartbeat Guard. One line: it checks whether the devices in a home energy system can still be trusted, using the CDA, GDA and Ubidots from this course. About 15 seconds.");
 s.addText("Heartbeat Check for a Home Energy System", { placeholder: "title" });
 s.addText("Semester project proposal review, TELE 6530 Connected Devices", { placeholder: "subtitle" });
 s.addText("Soham Patwardhan  |  Northeastern University  |  December 8, 2026", { placeholder: "author" });
 
 // 2. What: the problem
 s = add("Title and Body");
+s.addNotes("A home energy system acts on readings: turn the HVAC on or off, shed load. A plain last-seen heartbeat only says the device is talking, not that messages are fresh, in order or complete. An attacker can pass heartbeats through and block or replay the rest (Hariri et al. [1], selective forwarding). Then the gateway trusts stale data and cannot tell an attack from normal packet loss. End on the question: can the gateway tell loss from replay, and act on it? About 1 minute.");
 s.addText("What: the problem", { placeholder: "title" });
 s.addText(
   [
@@ -42,9 +53,11 @@ s.addText(
   ],
   { placeholder: "body" }
 );
+footnote(s, REF1);
 
 // 3. Why I care
 s = add("Title and Body");
+s.addNotes("My undergraduate dissertation [2] built a home energy monitor: ESP32 and Pico W nodes, MQTT to a Raspberry Pi hub. Section 4.3 listed three things I did not finish: handling network failures gracefully, securing data across the communication path, and alerting the user. This project goes after those gaps with the course stack, so it is a follow-on. TELE 7945 is related but separate: device level on ESP32-C6 boards, while this is an application-level check on the CDA, GDA and Ubidots. If asked whether it is the same project: different layer, different boards, different code. About 1 minute.");
 s.addText("Why I care", { placeholder: "title" });
 s.addText(
   [
@@ -58,9 +71,11 @@ s.addText(
   ],
   { placeholder: "body" }
 );
+footnote(s, REF2);
 
 // 4. How: system block diagram, drawn with native shapes on the navy panel
 s = add("Diagram");
+s.addNotes("Walk it left to right. CDA (Python): simulated power reading, builds the heartbeat, drives an emulated actuator. MQTT broker (Mosquitto) in the middle; the reading and heartbeat go through it, and the control command comes back through it. GDA (Java): the heartbeat checker with states OK, SUSPECT, ALERT. Ubidots: power, state, missed count, alert, published over MQTT as in Lab Module 11. The dashed attack script (demo only) replays, drops or blocks messages. Heartbeat fields: device id, sequence number, last sequence number, time. The CDA has no power sensor, so the power reading is new simulated data; say that plainly. About 1 minute 15 seconds.");
 s.addText("How: system block diagram", { placeholder: "title" });
 {
   const boxW = 2.0;
@@ -121,6 +136,7 @@ s.addText(
 
 // 5. How: what the GDA checks
 s = add("Two Columns");
+s.addNotes("Gap: the sequence number jumps ahead, so messages were lost or blocked. Repeat: a sequence number seen before, so a possible replay. Silence: no heartbeat before the timer runs out. A few misses are tolerated because normal loss happens, so a single miss does not raise an alert. States: OK to SUSPECT on a problem, back to OK when heartbeats return in order, SUSPECT to ALERT if it stays bad, back to OK after a while of good heartbeats. On ALERT the GDA sends a control command so the emulated actuator goes to a safe state. Not decided yet, be honest: the heartbeat interval, how many misses count as a few, and the silence timer; I will pick values from the first test runs. About 1 minute 15 seconds.");
 s.addText("How: what the GDA checks", { placeholder: "title" });
 s.addText(
   [
@@ -143,6 +159,7 @@ s.addImage({
 
 // 6. How: a replay, step by step
 s = add("Diagram");
+s.addNotes("Heartbeat 41 arrives and the state is OK. Heartbeat 42 arrives. Then the attack script sends 41 again. The GDA has already seen 41, so it counts a repeat and the state goes to SUSPECT, shown in Ubidots. Open question: MQTT QoS 1 retries also produce duplicates, so I need a way to tell a retry from a real replay. Ideas to explain, not promise: compare against the last sequence number, or a hash chain (stretch goal, Jin et al. [3]). About 45 seconds.");
 s.addText("How: a replay, step by step", { placeholder: "title" });
 {
   const h = 4.1;
@@ -156,6 +173,7 @@ s.addText("Open question: MQTT QoS 1 retries also create duplicates. I need to t
 
 // 7. Results
 s = add("Title and Body");
+s.addNotes("Replay, drop and silence are flagged within a few heartbeat intervals. Ubidots shows the state change and the emulated actuator goes to a safe state. The attack script drops a controlled share of messages, for example 3%, 5% and 10%. I will report attacks caught, detection time, false alerts and counts of lost messages, using medians and percentiles rather than means. Limits to say out loud: the device is simulated, and the Ubidots free plan allows 4,000 dots a day, 1 request per second, 3 devices and 10 variables per device. Loss is simulated by the attack script because tc netem is Linux-only and the CDA runs on macOS. Stretch goal: a hash chain over the heartbeats [3]. About 1 minute.");
 s.addText("Results: what I expect and how I will measure it", { placeholder: "title" });
 s.addText(
   [
@@ -168,9 +186,11 @@ s.addText(
   ],
   { placeholder: "body" }
 );
+footnote(s, REF3);
 
 // 8. Plan
 s = add("Title and Body");
+s.addNotes("Dec 8 to 10: power reading and heartbeat in the CDA. Dec 10 to 12: gap, repeat and silence checks in the GDA. Dec 12 to 14: states, Ubidots variables, control command. Dec 14 to 16: attack script and the one-hour run for the Ubidots time series, needed for the final write-up screenshots. Dec 16 to 18: measurements, write-up, presentation. Scope is small on purpose; the proposal is a guide and the approach may change. About 30 seconds.");
 s.addText("Plan to the Dec 18 deadline", { placeholder: "title" });
 const plan = [
   ["Dec 8–10", "Power reading and heartbeat in the CDA"],
@@ -192,6 +212,7 @@ s.addText(planRuns, { placeholder: "body" });
 
 // 9. References
 s = add("Title and Body");
+s.addNotes("[1] Hariri et al., selective forwarding attack on IoT home security kits (2020). [2] My own undergraduate dissertation (Nottingham, 2024). [3] Jin et al., Proof of Aliveness (2019), for the stretch goal. Then take questions.");
 s.addText("References", { placeholder: "title" });
 s.addText(
   [
