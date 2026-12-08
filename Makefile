@@ -9,7 +9,7 @@ slides:
 
 # Needs mermaid-cli (mmdc). The rendered PDFs are committed, so CI does not need it.
 diagrams:
-	for f in $(DIAGRAMS); do mmdc -q -c $(SLIDES)/diagrams/mermaid-config.json -i $$f -o $${f%.mmd}.pdf; done
+	for f in $(DIAGRAMS); do mmdc -q -b "#0B1F4B" -c $(SLIDES)/diagrams/mermaid-config.json -i $$f -o $${f%.mmd}.pdf; done
 
 clean:
 	cd $(SLIDES) && latexmk -c
