@@ -36,7 +36,10 @@ const diagram = (name) => path.join(__dirname, "..", "diagrams", name);
 let s = add("Title");
 s.addNotes("Name, program (MS Cyber-Physical Systems), project name: Heartbeat Guard. One line: it checks whether the devices in a home energy system can still be trusted, using the CDA, GDA and Ubidots from this course. About 15 seconds.");
 s.addText("Heartbeat Check for a Home Energy System", { placeholder: "title" });
-s.addText("Semester project proposal review, TELE 6530 Connected Devices", { placeholder: "subtitle" });
+s.addText(
+  [{ text: "Semester project proposal review", options: { breakLine: true } }, { text: "TELE 6530 Connected Devices" }],
+  { placeholder: "subtitle" }
+);
 s.addText("Soham Patwardhan  |  Northeastern University  |  December 8, 2026", { placeholder: "author" });
 
 // 2. What: the problem
@@ -61,13 +64,13 @@ s.addNotes("My undergraduate dissertation [2] built a home energy monitor: ESP32
 s.addText("Why I care", { placeholder: "title" });
 s.addText(
   [
-    bullet("My undergraduate dissertation [2] built a home energy monitor: ESP32 and Pico W nodes, MQTT to a Raspberry Pi hub."),
-    bullet("Three requirements in Section 4.3, \u201CValidation of Specifications\u201D, were left unmet:"),
+    bullet("My undergraduate project [2] built a home energy monitor: ESP32 and Pico W nodes, MQTT to a Raspberry Pi hub."),
+    bullet("Three of the requirements from my undergraduate project dissertation were left unmet:"),
     bullet("handling network failures gracefully", { indentLevel: 1 }),
     bullet("securing data across the communication path", { indentLevel: 1 }),
     bullet("alerting the user", { indentLevel: 1 }),
     bullet("This project goes after those gaps with the CDA, GDA and Ubidots from this course."),
-    last(bullet("Related to my TELE 7945 work, but separate: that is device-level on ESP32-C6, this is an application-level check.")),
+    last(bullet("Related to my MS Cyber-Physical Systems project, but separate: that is device-level on ESP32-C6, this is an application-level check.")),
   ],
   { placeholder: "body" }
 );
