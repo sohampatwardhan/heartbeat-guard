@@ -1,0 +1,15 @@
+.DS_Store
+.vscode/
+*.log
+*.aux
+*.out
+*.nav
+*.snm
+*.toc
+*.xdv
+*.fls
+*.fdb_latexmk
+__pycache__/
+.venv/
+target/
+.env
