@@ -1,0 +1,30 @@
+{
+  "theme": "base",
+  "themeVariables": {
+    "fontFamily": "Inter, sans-serif",
+    "primaryColor": "#E8EEF8",
+    "primaryBorderColor": "#0B1F4B",
+    "primaryTextColor": "#0B1F4B",
+    "secondaryColor": "#FFE8CC",
+    "lineColor": "#0B1F4B",
+    "textColor": "#0B1F4B",
+    "noteBkgColor": "#FFE8CC",
+    "noteBorderColor": "#E8590C",
+    "noteTextColor": "#0B1F4B",
+    "actorBkg": "#0B1F4B",
+    "actorBorder": "#0B1F4B",
+    "actorTextColor": "#FFFFFF",
+    "actorLineColor": "#0B1F4B",
+    "signalColor": "#0B1F4B",
+    "signalTextColor": "#0B1F4B",
+    "labelBoxBkgColor": "#E8EEF8",
+    "labelBoxBorderColor": "#0B1F4B",
+    "labelTextColor": "#0B1F4B",
+    "transitionColor": "#0B1F4B",
+    "transitionLabelColor": "#0B1F4B",
+    "stateBkg": "#E8EEF8",
+    "stateLabelColor": "#0B1F4B",
+    "specialStateColor": "#0B1F4B",
+    "initialColor": "#0B1F4B"
+  }
+}
