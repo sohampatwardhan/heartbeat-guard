@@ -1,0 +1,11 @@
+sequenceDiagram
+    participant C as CDA
+    participant A as Attack script
+    participant G as GDA
+    participant U as Ubidots
+    C->>G: heartbeat seq 41, last 40
+    G->>U: state OK
+    C->>G: heartbeat seq 42, last 41
+    A->>G: replay of seq 41
+    Note over G: 41 was already seen, so this is a repeat
+    G->>U: state SUSPECT

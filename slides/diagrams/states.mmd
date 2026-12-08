@@ -1,0 +1,6 @@
+stateDiagram-v2
+    [*] --> OK
+    OK --> SUSPECT: gap, repeat or silence
+    SUSPECT --> OK: heartbeats back in order
+    SUSPECT --> ALERT: still bad after a few heartbeats
+    ALERT --> OK: heartbeats back in order for a while
