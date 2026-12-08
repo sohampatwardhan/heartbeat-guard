@@ -17,6 +17,7 @@ Deadlines: final project and presentation due **December 18, 2026**. The proposa
 ## Layout
 
 - `slides/` Beamer decks (`proposal-review.tex`) and `slides/diagrams/` (Mermaid sources plus rendered PDFs)
+- Design system (colors, fonts, PowerPoint template, Mermaid theme) lives in the `sohampatwardhan` repo under `design-system/`, not here. Do not add design-system assets here. The Beamer palette in `slides/proposal-review.tex`, `slides/fonts/` and `slides/diagrams/mermaid-config.json` are the copies this repo needs to build on its own; keep them in step with the design system.
 - `.github/workflows/slides.yml` CI: builds the deck with xelatex
 - `.claude/skills/` repo skills: `build-slides`, `render-diagrams`
 - The CDA and GDA code currently live in the sibling repos `cda-python-components` and `gda-java-components`. Do not change those from here unless asked.

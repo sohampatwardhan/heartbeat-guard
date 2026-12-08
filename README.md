@@ -11,7 +11,6 @@ A simulated energy device (the CDA) sends power readings and a heartbeat over MQ
 | Path | What it holds |
 | --- | --- |
 | `slides/` | Beamer slides for the proposal review, plus `diagrams/` (Mermaid sources and rendered PDFs) |
-| `slides/template/` | PowerPoint template (`.potx`) in the same design, plus the scripts that build it |
 | `.github/workflows/` | CI that builds the slides |
 | `AGENTS.md`, `CLAUDE.md` | Instructions for AI coding agents |
 | `.claude/skills/` | Repo-scoped agent skills (building slides, rendering diagrams) |
@@ -24,7 +23,7 @@ Needs a TeX Live install with `xelatex` and `latexmk`.
 make slides
 ```
 
-Titles use Space Grotesk, the same typeface as [sohampatwardhan.github.io](https://sohampatwardhan.github.io), and body text uses Inter. Both are bundled in `slides/fonts/` under the SIL Open Font License, so no install is needed.
+The look comes from my [design system](https://github.com/sohampatwardhan/sohampatwardhan/tree/main/design-system) (colors, fonts, a PowerPoint template). Titles use Space Grotesk and body text uses Inter. Both are bundled in `slides/fonts/` under the SIL Open Font License, so no install is needed.
 
 ## License
 
