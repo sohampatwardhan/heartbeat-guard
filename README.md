@@ -6,24 +6,33 @@ A simulated energy device (the CDA) sends power readings and a heartbeat over MQ
 
 **Status:** proposal stage. The final project is due December 18, 2026.
 
+This is a monorepo. It will hold the CDA (Python) and GDA (Java) implementations, the attack script, the docs and the slides, so the whole project builds and is reviewed in one place.
+
 ## Repository
 
 | Path | What it holds |
 | --- | --- |
-| `slides/` | Beamer slides for the proposal review, plus `diagrams/` (Mermaid sources and rendered PDFs) |
-| `.github/workflows/` | CI that builds the slides |
+| `cda/` (planned) | CDA, the Python constrained device application |
+| `gda/` (planned) | GDA, the Java gateway device application |
+| `attack/` (planned) | Demo-only attack script (replay, drop, block) |
+| `slides/` | All the decks: Beamer sources (`<deck>.tex`) and PowerPoint builders (`pptx/<deck>.js`), plus `diagrams/` (Mermaid sources with PDF and PNG renders). Today that is the proposal review. The final presentation goes here too. |
+| `design-system.lock`, `scripts/` | Pinned version of the shared design system and the script that fetches it |
+| `.github/workflows/` | CI, one workflow per component, each limited to its own folder |
 | `AGENTS.md`, `CLAUDE.md` | Instructions for AI coding agents |
 | `.claude/skills/` | Repo-scoped agent skills (building slides, rendering diagrams) |
 
 ## Build the slides
 
-Needs a TeX Live install with `xelatex` and `latexmk`.
+Beamer needs a TeX Live install with `xelatex` and `latexmk`. PowerPoint needs Node 20 or newer and Python 3.
 
 ```bash
-make slides
+make slides   # every slides/*.tex to PDF
+make pptx     # every slides/pptx/*.js to slides/<deck>.pptx
 ```
 
-The look comes from my [design system](https://github.com/sohampatwardhan/sohampatwardhan/tree/main/design-system) (colors, fonts, a PowerPoint template). Titles use Space Grotesk and body text uses Inter. Both are bundled in `slides/fonts/` under the SIL Open Font License, so no install is needed.
+The PowerPoint decks use the same layouts as the PowerPoint template in the design system, so they match the Beamer decks.
+
+The look comes from my [design system](https://github.com/sohampatwardhan/sohampatwardhan/tree/main/design-system) (colors, fonts, a PowerPoint template). `make slides` fetches it at the commit pinned in `design-system.lock`, so nothing is copied into this repo. To move to a newer version, change the commit in that file on purpose.
 
 ## License
 

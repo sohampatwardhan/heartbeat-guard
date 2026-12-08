@@ -1,40 +1,10 @@
 \documentclass[aspectratio=169,11pt]{beamer}
 \usetheme{default}
 \usecolortheme{seahorse}
-\setbeamertemplate{navigation symbols}{}
-\setbeamerfont{itemize/enumerate body}{size=\normalsize}
-\usepackage{fontspec}
-\setsansfont{Inter}[Path=fonts/,Extension=.otf,UprightFont=*-Regular,BoldFont=*-Bold,ItalicFont=*-Italic,BoldItalicFont=*-BoldItalic]
-\newfontfamily\headingfont{SpaceGrotesk}[Path=fonts/,Extension=.otf,UprightFont=*-Regular,BoldFont=*-Bold]
-\setbeamerfont{frametitle}{family=\headingfont,size=\Large,series=\bfseries}
-\setbeamerfont{title}{family=\headingfont,series=\bfseries}
-\renewcommand{\familydefault}{\sfdefault}
-\usepackage{xcolor}
-\definecolor{navy}{HTML}{0B1F4B}
-\definecolor{navytwo}{HTML}{16316E}
-\definecolor{gold}{HTML}{FFB400}
-\definecolor{orange}{HTML}{FF7A1A}
-\definecolor{paper}{HTML}{F7F8FB}
-\setbeamercolor{background canvas}{bg=paper}
-\setbeamercolor{normal text}{fg=navy,bg=paper}
-\setbeamercolor{structure}{fg=navy}
-\setbeamercolor{alerted text}{fg=orange}
-\setbeamercolor{title}{fg=white,bg=navy}
-\setbeamercolor{subtitle}{fg=gold}
-\setbeamercolor{frametitle}{fg=white,bg=navy}
-\setbeamercolor{itemize item}{fg=orange}
-\setbeamercolor{itemize subitem}{fg=orange}
-\setbeamercolor{enumerate item}{fg=orange}
-\setbeamertemplate{frametitle}{%
-  \nointerlineskip
-  \begin{beamercolorbox}[wd=\paperwidth,ht=1.9em,dp=0.55em,leftskip=1cm]{frametitle}
-    \usebeamerfont{frametitle}\insertframetitle
-  \end{beamercolorbox}%
-  \nointerlineskip
-  {\color{gold}\rule{\paperwidth}{3pt}}\par
-  \vspace{0.2em}}
-\setbeamertemplate{footline}{\hfill\scriptsize\color{navy}\insertframenumber\hspace{1em}\vspace{0.6em}}
-\usepackage{graphicx}
+% Design system: colors, fonts and templates come from the shared design system
+% (github.com/sohampatwardhan/sohampatwardhan, design-system/). See ../design-system.lock.
+\def\DSroot{.design-system/design-system/}
+\usepackage{\DSroot dist/sohampatwardhan-beamer}
 \usepackage{tikz}
 \usetikzlibrary{positioning,arrows.meta,fit,backgrounds}
 
@@ -46,15 +16,7 @@
 
 \begin{document}
 
-{
-\setbeamercolor{background canvas}{bg=navy}
-\setbeamercolor{normal text}{fg=white,bg=navy}
-\setbeamertemplate{footline}{}
-\begin{frame}[plain]
-  \usebeamercolor[fg]{normal text}
-  \titlepage
-\end{frame}
-}
+\DStitleframe
 
 \begin{frame}{What: the problem}
   \begin{itemize}
@@ -84,7 +46,7 @@
 \begin{frame}{How: system block diagram}
   \centering
   \resizebox{0.9\textwidth}{!}{\begin{tikzpicture}[background rectangle/.style={fill=navy,rounded corners=6pt},show background rectangle,inner frame sep=8pt,
-    box/.style={draw=gold,very thick,rounded corners=3pt,align=center,minimum height=1.5cm,text width=2.7cm,fill=navytwo,text=white,font=\footnotesize},
+    box/.style={draw=gold,very thick,rounded corners=3pt,align=center,minimum height=1.5cm,text width=2.7cm,fill=navylight,text=white,font=\footnotesize},
     lab/.style={font=\scriptsize,align=center,fill=navy,inner sep=1pt,text=white},
     arr/.style={-{Stealth},very thick,white}]
   \node[box] (cda) {\textbf{CDA (Python)}\\power reading\\heartbeat builder\\emulated actuator};

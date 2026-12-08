@@ -1,0 +1,8 @@
+{
+  "name": "heartbeat-guard-slides",
+  "private": true,
+  "description": "Build tooling for the PowerPoint versions of the slides",
+  "devDependencies": {
+    "pptxgenjs": "^4.0.1"
+  }
+}

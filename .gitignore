@@ -13,3 +13,5 @@ __pycache__/
 .venv/
 target/
 .env
+.design-system
+node_modules/

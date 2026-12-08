@@ -1,25 +1,60 @@
 name: Slides
 
+# Monorepo: only run when something the slides depend on changes.
 on:
   push:
     branches: [main]
+    paths:
+      - "slides/**"
+      - "design-system.lock"
+      - "scripts/fetch-design-system.sh"
+      - ".github/workflows/slides.yml"
   pull_request:
+    paths:
+      - "slides/**"
+      - "design-system.lock"
+      - "scripts/fetch-design-system.sh"
+      - ".github/workflows/slides.yml"
 
 permissions:
   contents: read
 
 jobs:
-  build:
+  beamer:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build the proposal review deck
+      - name: Fetch the design system (pinned in design-system.lock)
+        run: bash scripts/fetch-design-system.sh
+      - name: Build the Beamer decks (every slides/*.tex)
         uses: xu-cheng/latex-action@v3
         with:
-          root_file: proposal-review.tex
+          root_file: "*.tex"
           working_directory: slides
           latexmk_use_xelatex: true
       - uses: actions/upload-artifact@v4
         with:
-          name: proposal-review
-          path: slides/proposal-review.pdf
+          name: slides-pdf
+          path: slides/*.pdf
+
+  pptx:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: slides/package-lock.json
+      - name: Fetch the design system (pinned in design-system.lock)
+        run: bash scripts/fetch-design-system.sh
+      - name: Build the PowerPoint decks (every slides/pptx/*.js)
+        working-directory: slides
+        run: |
+          npm ci --no-audit --no-fund
+          for f in pptx/*.js; do node "$f"; done
+          for f in *.pptx; do python3 .design-system/design-system/powerpoint/postprocess.py "$f"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: slides-pptx
+          path: slides/*.pptx

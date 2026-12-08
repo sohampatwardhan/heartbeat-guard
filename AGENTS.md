@@ -4,7 +4,7 @@ Instructions for AI coding agents working in this repository.
 
 ## Project overview
 
-**Heartbeat Guard** is a heartbeat and liveness check for a home energy monitoring and control system. It is the semester project for TELE 6530 Connected Devices at Northeastern University, and it builds on the course CDA, GDA and Ubidots integration from *Programming the Internet of Things* (A. King).
+**Heartbeat Guard** is a monorepo for a heartbeat and liveness check for a home energy monitoring and control system. It is the semester project for TELE 6530 Connected Devices at Northeastern University, and it builds on the course CDA, GDA and Ubidots integration from *Programming the Internet of Things* (A. King).
 
 - A simulated energy device (the CDA, Python) sends power readings and a heartbeat over MQTT: device id, sequence number, last sequence number, time.
 - The gateway (the GDA, Java) checks the heartbeats for gaps, repeats (possible replay) and long silences. A few misses are tolerated, because normal packet loss happens.
@@ -14,11 +14,18 @@ Instructions for AI coding agents working in this repository.
 
 Deadlines: final project and presentation due **December 18, 2026**. The proposal lives in the course docs repo (`book-exercise-docs`, `labmodule12/README-PROJECT-PROPOSAL.md`).
 
+## Monorepo rules
+
+- The repo is meant to hold everything: the CDA (Python), the GDA (Java), the attack script, docs and slides. Each component lives in its own top-level folder (`cda/`, `gda/`, `attack/`, `slides/`) with its own README and its own build.
+- Today only `slides/` exists. The CDA and GDA still live in the course repos `cda-python-components` and `gda-java-components`. Do not copy or import them here unless the author asks. When they do move in, decide first how (a snapshot or `git subtree` to keep history) and what stays out (credentials, private course material).
+- One CI workflow per component, with `paths:` filters so it only runs for its own folder, like `.github/workflows/slides.yml`.
+- Shared things go at the root: `design-system.lock`, `scripts/`, `LICENSE`, this file.
+
 ## Layout
 
-- `slides/` Beamer decks (`proposal-review.tex`) and `slides/diagrams/` (Mermaid sources plus rendered PDFs)
-- Design system (colors, fonts, PowerPoint template, Mermaid theme) lives in the `sohampatwardhan` repo under `design-system/`, not here. Do not add design-system assets here. The Beamer palette in `slides/proposal-review.tex`, `slides/fonts/` and `slides/diagrams/mermaid-config.json` are the copies this repo needs to build on its own; keep them in step with the design system.
-- `.github/workflows/slides.yml` CI: builds the deck with xelatex
+- `slides/` all the decks. One Beamer file per deck (`slides/<deck>.tex`, today `proposal-review.tex`; the final presentation gets its own) and, when a PowerPoint version is wanted, `slides/pptx/<deck>.js` that builds `slides/<deck>.pptx`. Keep the two versions of a deck in step. `slides/diagrams/` holds Mermaid sources with PDF (Beamer) and PNG (PowerPoint) renders; regenerate both with `make diagrams`.
+- The design system (colors, fonts, Beamer style, Mermaid theme, PowerPoint template) lives in the `sohampatwardhan` repo under `design-system/` and is shared across projects. It is fetched at build time at the commit in `design-system.lock` (`make design-system`, or `bash scripts/fetch-design-system.sh`) into `slides/.design-system/`, which is git-ignored. Never copy design-system files into this repo. To change colors or fonts, change the design system, then bump the pin.
+- `.github/workflows/slides.yml` CI: builds every Beamer deck with xelatex and every PowerPoint deck with Node, path-filtered to `slides/`
 - `.claude/skills/` repo skills: `build-slides`, `render-diagrams`
 - The CDA and GDA code currently live in the sibling repos `cda-python-components` and `gda-java-components`. Do not change those from here unless asked.
 
