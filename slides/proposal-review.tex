@@ -3,10 +3,12 @@
 \usecolortheme{seahorse}
 \setbeamertemplate{navigation symbols}{}
 \setbeamertemplate{footline}{\hfill\scriptsize\insertframenumber\hspace{1em}\vspace{0.6em}}
-\setbeamerfont{frametitle}{size=\Large,series=\bfseries}
 \setbeamerfont{itemize/enumerate body}{size=\normalsize}
 \usepackage{fontspec}
-\setsansfont{SpaceGrotesk}[Path=fonts/,Extension=.otf,UprightFont=*-Regular,BoldFont=*-Bold,ItalicFont=*-Regular,BoldItalicFont=*-Bold,AutoFakeSlant=0.15]
+\setsansfont{Inter}[Path=fonts/,Extension=.otf,UprightFont=*-Regular,BoldFont=*-Bold,ItalicFont=*-Italic,BoldItalicFont=*-BoldItalic]
+\newfontfamily\headingfont{SpaceGrotesk}[Path=fonts/,Extension=.otf,UprightFont=*-Regular,BoldFont=*-Bold]
+\setbeamerfont{frametitle}{family=\headingfont,size=\Large,series=\bfseries}
+\setbeamerfont{title}{family=\headingfont,series=\bfseries}
 \renewcommand{\familydefault}{\sfdefault}
 \usepackage{graphicx}
 \usepackage{tikz}
