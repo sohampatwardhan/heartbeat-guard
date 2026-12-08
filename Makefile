@@ -22,8 +22,8 @@ pptx: design-system
 # Needs mermaid-cli (mmdc). The renders (PDF for Beamer, PNG for PowerPoint) are committed.
 diagrams: design-system
 	for f in $(DIAGRAMS); do \
-		mmdc -q -b "#0B1F4B" -c $(MERMAID_CONFIG) -i $$f -o $${f%.mmd}.pdf; \
-		mmdc -q -b "#0B1F4B" -s 3 -c $(MERMAID_CONFIG) -i $$f -o $${f%.mmd}.png; \
+		mmdc -q -b "#E4E7ED" -c $(MERMAID_CONFIG) -i $$f -o $${f%.mmd}.pdf; \
+		mmdc -q -b transparent -s 3 -c $(MERMAID_CONFIG) -i $$f -o $${f%.mmd}.png; \
 	done
 
 clean:

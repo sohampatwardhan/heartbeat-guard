@@ -73,7 +73,7 @@ s.addText(
 );
 footnote(s, REF2);
 
-// 4. How: system block diagram, drawn with native shapes on the navy panel
+// 4. How: system block diagram, drawn with native shapes on the light gray panel
 s = add("Diagram");
 s.addNotes("Walk it left to right. CDA (Python): simulated power reading, builds the heartbeat, drives an emulated actuator. MQTT broker (Mosquitto) in the middle; the reading and heartbeat go through it, and the control command comes back through it. GDA (Java): the heartbeat checker with states OK, SUSPECT, ALERT. Ubidots: power, state, missed count, alert, published over MQTT as in Lab Module 11. The dashed attack script (demo only) replays, drops or blocks messages. Heartbeat fields: device id, sequence number, last sequence number, time. The CDA has no power sensor, so the power reading is new simulated data; say that plainly. About 1 minute 15 seconds.");
 s.addText("How: system block diagram", { placeholder: "title" });
@@ -84,13 +84,13 @@ s.addText("How: system block diagram", { placeholder: "title" });
   const node = (name, x, y, w, h, lines, dashed) => {
     s.addShape(pres.ShapeType.roundRect, {
       x, y, w, h, rectRadius: 0.08,
-      fill: { color: C.text2 },
-      line: { color: dashed ? "FF7A1A" : C.accent1, width: 2, dashType: dashed ? "dash" : "solid" },
+      fill: { color: "FFFFFF" },
+      line: { color: dashed ? "FF7A1A" : C.text1, width: 2, dashType: dashed ? "dash" : "solid" },
       objectName: name,
     });
     s.addText(
       lines.map((l, i) => ({ text: l, options: { bold: i === 0, breakLine: i < lines.length - 1 } })),
-      { x, y, w, h, align: "center", valign: "middle", fontSize: 12, color: C.background1, margin: 0.05, isTextBox: true, objectName: name + " text" }
+      { x, y, w, h, align: "center", valign: "middle", fontSize: 12, color: C.text1, margin: 0.05, isTextBox: true, objectName: name + " text" }
     );
   };
   const arrow = (x1, y1, x2, y2, color) => {
@@ -101,7 +101,7 @@ s.addText("How: system block diagram", { placeholder: "title" });
     });
   };
   const label = (text, x, y, w) =>
-    s.addText(text, { x, y, w, h: 0.5, align: "center", valign: "middle", fontSize: 12, color: C.background1, margin: 0, isTextBox: true });
+    s.addText(text, { x, y, w, h: 0.5, align: "center", valign: "middle", fontSize: 12, color: C.text1, margin: 0, isTextBox: true });
 
   const cdaX = 0.95, brX = 4.4, gdaX = 7.85, ubiX = 10.9, ubiW = 1.6;
   node("CDA", cdaX, rowY, boxW, boxH, ["CDA (Python)", "power reading", "heartbeat builder", "emulated actuator"]);
@@ -111,11 +111,11 @@ s.addText("How: system block diagram", { placeholder: "title" });
   node("Attack script", brX, 4.55, boxW, 1.1, ["Attack script", "(demo only)", "replay / drop / block"], true);
 
   const up = rowY + 0.38, down = rowY + boxH - 0.38; // two parallel arrows per link
-  arrow(cdaX + boxW, up, brX, up, "FFFFFF");
-  arrow(brX, down, cdaX + boxW, down, "FFFFFF");
-  arrow(brX + boxW, up, gdaX, up, "FFFFFF");
-  arrow(gdaX, down, brX + boxW, down, "FFFFFF");
-  arrow(gdaX + boxW, rowY + boxH / 2, ubiX, rowY + boxH / 2, "FFFFFF");
+  arrow(cdaX + boxW, up, brX, up, "0B1F4B");
+  arrow(brX, down, cdaX + boxW, down, "0B1F4B");
+  arrow(brX + boxW, up, gdaX, up, "0B1F4B");
+  arrow(gdaX, down, brX + boxW, down, "0B1F4B");
+  arrow(gdaX + boxW, rowY + boxH / 2, ubiX, rowY + boxH / 2, "0B1F4B");
   arrow(brX + boxW / 2, 4.55, brX + boxW / 2, rowY + boxH, "FF7A1A");
 
   label("reading +\nheartbeat", cdaX + boxW, up - 0.55, brX - cdaX - boxW);
@@ -123,8 +123,8 @@ s.addText("How: system block diagram", { placeholder: "title" });
   label("reading +\nheartbeat", brX + boxW, up - 0.55, gdaX - brX - boxW);
   label("control\ncommand", brX + boxW, down + 0.05, gdaX - brX - boxW);
   label("state +\nreadings", gdaX + boxW, rowY + boxH / 2 - 0.6, ubiX - gdaX - boxW);
-  s.addText("interferes", { x: brX + boxW / 2 + 0.1, y: 3.95, w: 1.2, h: 0.35, fontSize: 12, color: C.background1, margin: 0, isTextBox: true });
-  s.addText("All links are MQTT", { x: 0.95, y: 1.95, w: 3, h: 0.35, fontSize: 12, color: C.accent1, margin: 0, isTextBox: true });
+  s.addText("interferes", { x: brX + boxW / 2 + 0.1, y: 3.95, w: 1.2, h: 0.35, fontSize: 12, color: C.text1, margin: 0, isTextBox: true });
+  s.addText("All links are MQTT", { x: 0.95, y: 1.95, w: 3, h: 0.35, fontSize: 12, color: C.text1, margin: 0, isTextBox: true });
 }
 s.addText(
   [
