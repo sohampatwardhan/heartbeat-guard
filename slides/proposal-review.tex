@@ -109,6 +109,7 @@
     \item Ubidots shows the device state change; the emulated actuator goes to a safe state.
     \item The attack script drops a controlled share of messages (for example 3\%, 5\% and 10\%).
     \item I will report attacks caught, detection time (median and percentiles, not means), false alerts, and counts of lost messages.
+    \item One run of an hour or more gives 30+ samples per variable and actuator events from the checker and from a cloud event; unit tests cover the heartbeat builder and checker states.
     \item Limits: the device is simulated, and Ubidots free plan allows 4,000 dots per day, 1 request per second, 3 devices.
     \item Stretch goal: a hash chain over the heartbeats~[3].
   \end{itemize}

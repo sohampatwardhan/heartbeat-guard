@@ -78,7 +78,7 @@ footnote(s, REF2);
 
 // 4. How: system block diagram, drawn with native shapes on the light gray panel
 s = add("Diagram");
-s.addNotes("Walk it left to right. CDA (Python): simulated power reading, builds the heartbeat, drives an emulated actuator. MQTT broker (Mosquitto) in the middle; the reading and heartbeat go through it, and the control command comes back through it. GDA (Java): the heartbeat checker with states OK, SUSPECT, ALERT. Ubidots: power, state, missed count, alert, published over MQTT as in Lab Module 11. The dashed attack script (demo only) replays, drops or blocks messages. Heartbeat fields: device id, sequence number, last sequence number, time. The CDA has no power sensor, so the power reading is new simulated data; say that plainly. About 1 minute 15 seconds.");
+s.addNotes("Walk it left to right. CDA (Python): three sensors (a simulated power reading, plus temperature and humidity), builds the heartbeat, drives two emulated actuators, HVAC and LED. MQTT broker (Mosquitto) in the middle; readings and heartbeat go through it, and the control command comes back through it. All MQTT links use TLS. GDA (Java): the heartbeat checker with states OK, SUSPECT, ALERT, and a local store that keeps the latest data plus the last sequence number and state per device, so a restart does not cause a false gap or repeat. The GDA speaks two protocols: MQTT with the CDA and for cloud events, and HTTPS to publish state and readings to Ubidots. The Ubidots link is two-way: an Ubidots event on the missed count or alert writes an actuation variable, the GDA receives it over MQTT and turns it into a command for the CDA. The dashed attack script (demo only) replays, drops or blocks messages. Heartbeat fields: device id, sequence number, last sequence number, time. The power reading is new simulated data; say that plainly. About 1 minute 30 seconds.");
 s.addText("How: system block diagram", { placeholder: "title" });
 {
   const boxW = 2.0;
@@ -144,7 +144,7 @@ s.addText(
 
 // 5. How: what the GDA checks
 s = add("Two Columns");
-s.addNotes("Gap: the sequence number jumps ahead, so messages were lost or blocked. Repeat: a sequence number seen before, so a possible replay. Silence: no heartbeat before the timer runs out. A few misses are tolerated because normal loss happens, so a single miss does not raise an alert. States: OK to SUSPECT on a problem, back to OK when heartbeats return in order, SUSPECT to ALERT if it stays bad, back to OK after a while of good heartbeats. On ALERT the GDA sends a control command so the emulated actuator goes to a safe state. Not decided yet, be honest: the heartbeat interval, how many misses count as a few, and the silence timer; I will pick values from the first test runs. About 1 minute 15 seconds.");
+s.addNotes("Gap: the sequence number jumps ahead, so messages were lost or blocked. Repeat: a sequence number seen before, so a possible replay. Silence: no heartbeat before the timer runs out. A few misses are tolerated because normal loss happens, so a single miss does not raise an alert. States: OK to SUSPECT on a problem, back to OK when heartbeats return in order, SUSPECT to ALERT if it stays bad, back to OK after a while of good heartbeats. On ALERT the GDA sends a control command so the emulated HVAC and LED actuators go to a safe state; a cloud event from Ubidots can trigger a command the same way, which gives the two kinds of actuator events the course asks for. Not decided yet, be honest: the heartbeat interval, how many misses count as a few, and the silence timer; I will pick values from the first test runs. About 1 minute 15 seconds.");
 s.addText("How: what the GDA checks", { placeholder: "title" });
 s.addText(
   [
@@ -181,7 +181,7 @@ s.addText("Open question: MQTT QoS 1 retries also create duplicates. I need to t
 
 // 7. Results
 s = add("Title and Body");
-s.addNotes("Replay, drop and silence are flagged within a few heartbeat intervals. Ubidots shows the state change and the emulated actuator goes to a safe state. The attack script drops a controlled share of messages, for example 3%, 5% and 10%. I will report attacks caught, detection time, false alerts and counts of lost messages, using medians and percentiles rather than means. Limits to say out loud: the device is simulated, and the Ubidots free plan allows 4,000 dots a day, 1 request per second, 3 devices and 10 variables per device. Loss is simulated by the attack script because tc netem is Linux-only and the CDA runs on macOS. Stretch goal: a hash chain over the heartbeats [3]. About 1 minute.");
+s.addNotes("Replay, drop and silence are flagged within a few heartbeat intervals. Ubidots shows the state change and the emulated actuators go to a safe state. One run of an hour or more gives at least 30 samples of each variable, actuator events from the checker and from a cloud event, and the Ubidots screenshots. Unit tests cover the heartbeat builder and the checker states: gap, repeat, silence and recovery. The attack script drops a controlled share of messages, for example 3%, 5% and 10%. I will report attacks caught, detection time, false alerts and counts of lost messages, using medians and percentiles rather than means. Limits to say out loud: the device is simulated, and the Ubidots free plan allows 4,000 dots a day, 1 request per second, 3 devices and 10 variables per device. Loss is simulated by the attack script because tc netem is Linux-only and the CDA runs on macOS. Stretch goal: a hash chain over the heartbeats [3]. About 1 minute.");
 s.addText("Results: what I expect and how I will measure it", { placeholder: "title" });
 s.addText(
   [
@@ -189,6 +189,7 @@ s.addText(
     bullet("Ubidots shows the device state change; the emulated actuator goes to a safe state."),
     bullet("The attack script drops a controlled share of messages (for example 3%, 5% and 10%)."),
     bullet("I will report attacks caught, detection time (median and percentiles, not means), false alerts, and counts of lost messages."),
+    bullet("One run of an hour or more gives 30+ samples per variable and actuator events from the checker and from a cloud event; unit tests cover the heartbeat builder and checker states."),
     bullet("Limits: the device is simulated, and the Ubidots free plan allows 4,000 dots per day, 1 request per second, 3 devices."),
     last(bullet("Stretch goal: a hash chain over the heartbeats [3].")),
   ],
@@ -198,7 +199,7 @@ footnote(s, REF3);
 
 // 8. Plan
 s = add("Title and Body");
-s.addNotes("Dec 8 to 10: power reading and heartbeat in the CDA. Dec 10 to 12: gap, repeat and silence checks in the GDA. Dec 12 to 14: states, Ubidots variables, control command. Dec 14 to 16: attack script and the one-hour run for the Ubidots time series, needed for the final write-up screenshots. Dec 16 to 18: measurements, write-up, presentation. Scope is small on purpose; the proposal is a guide and the approach may change. About 30 seconds.");
+s.addNotes("Revised after the Dec 8 review, which found the first plan missed some course requirements. Dec 9 to 11: three CDA sensors and the heartbeat, and the GDA local store. Dec 11 to 13: GDA checks and states, HTTPS publishing to Ubidots, and the Ubidots event that comes back to the GDA. Dec 13 to 15: attack script and tests. Dec 15 to 16: the one-hour run and screenshots. Dec 16 to 18: measurements, write-up and the final presentation, which gets a background slide. Scope is small on purpose; the proposal is a guide and the approach may change. About 30 seconds.");
 s.addText("Plan to the Dec 18 deadline", { placeholder: "title" });
 const plan = [
   ["Dec 9–11", "Three CDA sensors and heartbeat; GDA local store"],
