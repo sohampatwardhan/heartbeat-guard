@@ -49,23 +49,27 @@
     box/.style={draw=navy,very thick,rounded corners=3pt,align=center,minimum height=1.5cm,text width=2.7cm,fill=white,text=navy,font=\footnotesize},
     lab/.style={font=\scriptsize,align=center,fill=panel,inner sep=1pt,text=navy},
     arr/.style={-{Stealth},very thick,navy}]
-  \node[box] (cda) {\textbf{CDA (Python)}\\power reading\\heartbeat builder\\emulated actuator};
+  \node[box] (cda) {\textbf{CDA (Python)}\\power, temp., humidity\\heartbeat builder\\HVAC + LED actuators};
   \node[box,right=2.0cm of cda] (br) {\textbf{MQTT broker}\\(Mosquitto)};
   \node[box,right=2.0cm of br] (gda) {\textbf{GDA (Java)}\\gap / repeat / silence\\\mbox{OK, SUSPECT,} ALERT};
   \node[box,right=1.7cm of gda,text width=2.3cm] (ubi) {\textbf{Ubidots}\\power, state,\\missed count, alert};
+  \node[box,below=1.3cm of gda,text width=2.7cm] (db) {\textbf{Local store}\\latest data,\\last seq, state};
   \node[box,below=1.3cm of br,dashed,draw=orange,fill=white] (atk) {\textbf{Attack script}\\(demo only)\\replay / drop / block};
-  \draw[arr] ([yshift=0.35cm]cda.east) -- node[lab,above]{reading +\\heartbeat} ([yshift=0.35cm]br.west);
+  \draw[arr] ([yshift=0.35cm]cda.east) -- node[lab,above]{readings +\\heartbeat} ([yshift=0.35cm]br.west);
   \draw[arr] ([yshift=-0.35cm]br.west) -- node[lab,below]{control\\command} ([yshift=-0.35cm]cda.east);
-  \draw[arr] ([yshift=0.35cm]br.east) -- node[lab,above]{reading +\\heartbeat} ([yshift=0.35cm]gda.west);
+  \draw[arr] ([yshift=0.35cm]br.east) -- node[lab,above]{readings +\\heartbeat} ([yshift=0.35cm]gda.west);
   \draw[arr] ([yshift=-0.35cm]gda.west) -- node[lab,below]{control\\command} ([yshift=-0.35cm]br.east);
-  \draw[arr] (gda.east) -- node[lab,above]{state +\\readings} (ubi.west);
+  \draw[arr] ([yshift=0.35cm]gda.east) -- node[lab,above]{HTTPS:\\state, readings} ([yshift=0.35cm]ubi.west);
+  \draw[arr] ([yshift=-0.35cm]ubi.west) -- node[lab,below]{MQTT: cloud\\event} ([yshift=-0.35cm]gda.east);
+  \draw[arr] (gda.south) -- (db.north);
+  \draw[arr] (db.north) -- (gda.south);
   \draw[arr,dashed,orange] (atk.north) -- node[lab,right,xshift=2pt]{interferes} (br.south);
-  \node[font=\scriptsize,above=0.05cm of cda.north west,anchor=south west]{All links are MQTT};
+  \node[font=\scriptsize,above=0.05cm of cda.north west,anchor=south west]{MQTT links use TLS};
 \end{tikzpicture}}
   \vspace{0.1em}
   \begin{itemize}
     \item The heartbeat travels with each reading: device id, sequence number, last sequence number, time.
-    \item The GDA only reports health and sends commands; the CDA stays the source of readings.
+    \item The GDA keeps its state in a local store and speaks two protocols: MQTT and HTTPS. Ubidots events come back to the GDA and become commands for the CDA.
   \end{itemize}
 \end{frame}
 
@@ -81,7 +85,7 @@
       \vspace{0.4em}
       A few misses are tolerated, because normal loss happens.\par
       \vspace{0.4em}
-      On ALERT the GDA sends a control command so the emulated HVAC or LED actuator goes to a safe state.
+      On ALERT the GDA sends a control command so the emulated HVAC and LED actuators go to a safe state. A cloud event from Ubidots can trigger the same kind of command.
     \end{column}
     \begin{column}{0.48\textwidth}
       \centering
@@ -112,11 +116,11 @@
 
 \begin{frame}{Plan to the Dec 18 deadline}
   \begin{tabular}{@{}ll@{}}
-    \textbf{Dec 8--10}  & Power reading and heartbeat in the CDA \\
-    \textbf{Dec 10--12} & Gap, repeat and silence checks in the GDA \\
-    \textbf{Dec 12--14} & States, Ubidots variables, control command \\
-    \textbf{Dec 14--16} & Attack script, one-hour run for the Ubidots time series \\
-    \textbf{Dec 16--18} & Measurements, write-up, presentation \\
+    \textbf{Dec 9--11}  & Three CDA sensors and heartbeat; GDA local store \\
+    \textbf{Dec 11--13} & GDA checks and states; HTTPS to Ubidots; Ubidots event to the GDA \\
+    \textbf{Dec 13--15} & Attack script; tests \\
+    \textbf{Dec 15--16} & One-hour run and screenshots \\
+    \textbf{Dec 16--18} & Measurements, write-up, final presentation (with a background slide) \\
   \end{tabular}
   \vspace{1em}
 

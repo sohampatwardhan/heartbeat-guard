@@ -107,10 +107,11 @@ s.addText("How: system block diagram", { placeholder: "title" });
     s.addText(text, { x, y, w, h: 0.5, align: "center", valign: "middle", fontSize: 12, color: C.text1, margin: 0, isTextBox: true });
 
   const cdaX = 0.95, brX = 4.4, gdaX = 7.85, ubiX = 10.9, ubiW = 1.6;
-  node("CDA", cdaX, rowY, boxW, boxH, ["CDA (Python)", "power reading", "heartbeat builder", "emulated actuator"]);
+  node("CDA", cdaX, rowY, boxW, boxH, ["CDA (Python)", "power, temp., humidity", "heartbeat builder", "HVAC + LED actuators"]);
   node("MQTT broker", brX, rowY, boxW, boxH, ["MQTT broker", "(Mosquitto)"]);
   node("GDA", gdaX, rowY, boxW, boxH, ["GDA (Java)", "gap / repeat / silence", "OK, SUSPECT, ALERT"]);
   node("Ubidots", ubiX, rowY, ubiW, boxH, ["Ubidots", "power, state,", "missed count, alert"]);
+  node("Local store", gdaX, 4.55, boxW, 1.1, ["Local store", "latest data,", "last seq, state"]);
   node("Attack script", brX, 4.55, boxW, 1.1, ["Attack script", "(demo only)", "replay / drop / block"], true);
 
   const up = rowY + 0.38, down = rowY + boxH - 0.38; // two parallel arrows per link
@@ -118,21 +119,25 @@ s.addText("How: system block diagram", { placeholder: "title" });
   arrow(brX, down, cdaX + boxW, down, "0B1F4B");
   arrow(brX + boxW, up, gdaX, up, "0B1F4B");
   arrow(gdaX, down, brX + boxW, down, "0B1F4B");
-  arrow(gdaX + boxW, rowY + boxH / 2, ubiX, rowY + boxH / 2, "0B1F4B");
+  arrow(gdaX + boxW, up, ubiX, up, "0B1F4B");
+  arrow(ubiX, down, gdaX + boxW, down, "0B1F4B");
+  arrow(gdaX + boxW / 2 - 0.2, rowY + boxH, gdaX + boxW / 2 - 0.2, 4.55, "0B1F4B");
+  arrow(gdaX + boxW / 2 + 0.2, 4.55, gdaX + boxW / 2 + 0.2, rowY + boxH, "0B1F4B");
   arrow(brX + boxW / 2, 4.55, brX + boxW / 2, rowY + boxH, "FF7A1A");
 
   label("reading +\nheartbeat", cdaX + boxW, up - 0.55, brX - cdaX - boxW);
   label("control\ncommand", cdaX + boxW, down + 0.05, brX - cdaX - boxW);
   label("reading +\nheartbeat", brX + boxW, up - 0.55, gdaX - brX - boxW);
   label("control\ncommand", brX + boxW, down + 0.05, gdaX - brX - boxW);
-  label("state +\nreadings", gdaX + boxW, rowY + boxH / 2 - 0.6, ubiX - gdaX - boxW);
+  label("HTTPS:\nstate", gdaX + boxW, up - 0.55, ubiX - gdaX - boxW);
+  label("MQTT:\nevent", gdaX + boxW, down + 0.05, ubiX - gdaX - boxW);
   s.addText("interferes", { x: brX + boxW / 2 + 0.1, y: 3.95, w: 1.2, h: 0.35, fontSize: 12, color: C.text1, margin: 0, isTextBox: true });
-  s.addText("All links are MQTT", { x: 0.95, y: 1.95, w: 3, h: 0.35, fontSize: 12, color: C.text1, margin: 0, isTextBox: true });
+  s.addText("MQTT links use TLS", { x: 0.95, y: 1.95, w: 3, h: 0.35, fontSize: 12, color: C.text1, margin: 0, isTextBox: true });
 }
 s.addText(
   [
     { text: "The heartbeat travels with each reading: device id, sequence number, last sequence number, time.", options: { breakLine: true } },
-    { text: "The GDA only reports health and sends commands; the CDA stays the source of readings." },
+    { text: "The GDA keeps its state in a local store and speaks two protocols: MQTT and HTTPS. Ubidots events come back to the GDA and become commands for the CDA." },
   ],
   { placeholder: "caption" }
 );
@@ -151,7 +156,7 @@ s.addText(
     { text: "Silence:", options: { bullet: true, bold: true } },
     { text: " no heartbeat within the timer", options: { bullet: true, breakLine: true } },
     { text: "A few misses are tolerated, because normal loss happens.", options: { bullet: false, breakLine: true, paraSpaceBefore: 10 } },
-    { text: "On ALERT the GDA sends a control command so the emulated HVAC or LED actuator goes to a safe state.", options: { bullet: false, paraSpaceBefore: 6 } },
+    { text: "On ALERT the GDA sends a control command so the emulated HVAC and LED actuators go to a safe state. A cloud event from Ubidots can trigger the same kind of command.", options: { bullet: false, paraSpaceBefore: 6 } },
   ],
   { placeholder: "left" }
 );
@@ -196,11 +201,11 @@ s = add("Title and Body");
 s.addNotes("Dec 8 to 10: power reading and heartbeat in the CDA. Dec 10 to 12: gap, repeat and silence checks in the GDA. Dec 12 to 14: states, Ubidots variables, control command. Dec 14 to 16: attack script and the one-hour run for the Ubidots time series, needed for the final write-up screenshots. Dec 16 to 18: measurements, write-up, presentation. Scope is small on purpose; the proposal is a guide and the approach may change. About 30 seconds.");
 s.addText("Plan to the Dec 18 deadline", { placeholder: "title" });
 const plan = [
-  ["Dec 8–10", "Power reading and heartbeat in the CDA"],
-  ["Dec 10–12", "Gap, repeat and silence checks in the GDA"],
-  ["Dec 12–14", "States, Ubidots variables, control command"],
-  ["Dec 14–16", "Attack script, one-hour run for the Ubidots time series"],
-  ["Dec 16–18", "Measurements, write-up, presentation"],
+  ["Dec 9–11", "Three CDA sensors and heartbeat; GDA local store"],
+  ["Dec 11–13", "GDA checks and states; HTTPS to Ubidots; Ubidots event to the GDA"],
+  ["Dec 13–15", "Attack script; tests"],
+  ["Dec 15–16", "One-hour run and screenshots"],
+  ["Dec 16–18", "Measurements, write-up, final presentation (with a background slide)"],
 ];
 const planRuns = [];
 plan.forEach(([d, t]) => {
