@@ -2,7 +2,7 @@
 
 ## Description
 
-My project is a home energy monitoring and control system with a check on whether its devices can be trusted. A simulated energy device (the CDA) sends power readings to the gateway (the GDA) together with a heartbeat. The GDA checks the heartbeats for gaps in the sequence, repeated messages and long silences, shows the device's health in Ubidots, and sends a control command back to the device when something looks wrong. I will demonstrate it by replaying and dropping messages on purpose.
+My project is a home energy monitoring and control system with a check on whether its devices can be trusted. A simulated energy device (the CDA) sends power, temperature and humidity readings to the gateway (the GDA) together with a heartbeat. The GDA checks the heartbeats for gaps in the sequence, repeated messages and long silences, keeps the latest data and each device's state in a local store, shows the device's health in Ubidots, and sends a control command back to the device when something looks wrong. Ubidots can also send an event back to the GDA, which turns it into a command for the CDA. I will demonstrate it by replaying and dropping messages on purpose.
 
 
 
@@ -28,7 +28,7 @@ This is also something other people should care about. Homes increasingly rely o
 flowchart LR
     subgraph EDGE["Edge tier"]
         direction TB
-        CDA["CDA (Python)<br>simulated power reading<br>heartbeat builder<br>emulated actuator (HVAC or LED)"]
+        CDA["CDA (Python)<br>3 sensors: power,<br>temperature, humidity<br>heartbeat builder<br>actuators: HVAC and LED"]
         ATK["Attack script (demo only)<br>replay / drop / block"]
     end
 
@@ -37,29 +37,34 @@ flowchart LR
     subgraph GATE["Gateway tier"]
         direction TB
         GDA["GDA (Java)<br>heartbeat checker:<br>gap / repeat / silence<br>state: OK, SUSPECT, ALERT"]
+        STORE[("Local store<br>latest data, last seq,<br>state per device")]
     end
 
     subgraph CLOUD["Cloud tier"]
         UBI["Ubidots<br>power, state,<br>missed count, alert"]
     end
 
-    CDA -->|"MQTT: reading + heartbeat<br>(id, seq, last seq, time)"| BROKER
-    BROKER -->|"MQTT"| GDA
-    GDA -->|"MQTT: control command"| BROKER
-    BROKER -->|"MQTT"| CDA
+    CDA -->|"MQTT + TLS: readings + heartbeat<br>(id, seq, last seq, time)"| BROKER
+    BROKER -->|"MQTT + TLS"| GDA
+    GDA -->|"MQTT + TLS: control command"| BROKER
+    BROKER -->|"MQTT + TLS"| CDA
     ATK -.->|"interferes with messages"| BROKER
-    GDA -->|"MQTT: state + readings"| UBI
+    GDA <--> STORE
+    GDA -->|"HTTPS: state + readings"| UBI
+    UBI -->|"MQTT + TLS: cloud event<br>(actuation variable)"| GDA
 ```
 
-The CDA simulates a power reading every few seconds and sends it with a heartbeat that carries the device id, a sequence number, the number of the last message it sent, and a timestamp. The messages go over MQTT through a Mosquitto broker to the GDA. The GDA checks each heartbeat for three things: a gap in the sequence numbers, a repeated number (a replay), and a timer running out with nothing received (silence). It keeps a state for the device (OK, SUSPECT or ALERT), and a few missed messages in a row are tolerated so that normal packet loss does not cause alerts.
+The CDA simulates a power reading every few seconds, reads two more sensors (temperature and humidity), and sends them with a heartbeat that carries the device id, a sequence number, the number of the last message it sent, and a timestamp. The messages go over MQTT with TLS through a Mosquitto broker to the GDA. The GDA checks each heartbeat for three things: a gap in the sequence numbers, a repeated number (a replay), and a timer running out with nothing received (silence). It keeps a state for the device (OK, SUSPECT or ALERT), and a few missed messages in a row are tolerated so that normal packet loss does not cause alerts.
 
-The GDA publishes the state and readings to Ubidots, building on my Lab Module 11 cloud integration, and it can send a control command back to the CDA, for example to switch the emulated HVAC or LED actuator to a safe state. A small attack script replays and drops messages so I can show the checker reacting. The protocols and details may change during implementation. If there is time, a stronger version could chain the heartbeats together with hashes [3], but the sequence-number version comes first.
+The GDA keeps the latest readings, the CDA and GDA performance data, and the last sequence number and state of each device in a local store, so the checker can pick up where it left off after a restart. It publishes the state and readings to Ubidots over HTTPS, and receives cloud events from Ubidots over MQTT, so it speaks two protocols and the link to the cloud goes both ways. It can send a control command back to the CDA, for example to switch the emulated HVAC or LED actuator to a safe state. That command has two sources: the checker's own ALERT, and an Ubidots event on the missed-count or alert variable that writes an actuation variable the GDA subscribes to. A small attack script replays and drops messages so I can show the checker reacting. The protocols and details may change during implementation. If there is time, a stronger version could chain the heartbeats together with hashes [3], but the sequence-number version comes first.
 
 
 
 ## Results - Expected Outcomes 
 
 If everything works, the GDA will flag a replayed heartbeat, a dropped message and a silent device within a few heartbeat intervals, and Ubidots will show the device change from OK to SUSPECT or ALERT. The control command will switch the emulated actuator to a safe state when the device is flagged. With normal levels of packet loss, the checker should stay in OK without raising false alerts.
+
+One run of an hour or more will produce at least 30 samples of each kind of data and the actuator events from both sources, with screenshots from Ubidots. I will also write unit tests for the heartbeat builder and for the checker's states (gap, repeat, silence and recovery).
 
 I will measure how many of the attacks are caught, how long detection takes, and how many false alerts appear when the attack script drops a controlled share of the messages (for example 3%, 5% and 10%). I will report medians and counts of lost messages, not just averages, because a few slow messages can distort an average. The project uses a simulated device, so it shows the idea works on the course stack but does not replace encryption or authentication. What I expect to learn is how much loss a heartbeat check can tolerate before it either misses attacks or cries wolf.
 
