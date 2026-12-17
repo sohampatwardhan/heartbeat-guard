@@ -100,6 +100,9 @@ class MqttClientConnector(IPubSubClient):
 			clientID = self.DEFAULT_CLIENT_ID
 
 		self.clientID = clientID
+		self.deviceLocationID = self.configUtil.getProperty(
+			ConfigConst.CONSTRAINED_DEVICE, ConfigConst.DEVICE_LOCATION_ID_KEY,
+			defaultVal=ConfigConst.NOT_SET)
 
 		logging.info('\tMQTT Client ID:   ' + self.clientID)
 		logging.info('\tMQTT Broker Host: ' + self.host)
@@ -241,11 +244,14 @@ class MqttClientConnector(IPubSubClient):
 
 		logging.info('[Callback] Connected to MQTT broker. Result code: ' + str(reason_code))
 
-		self.mqttClient.subscribe( \
-			topic = ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE.value, qos = self.defaultQos)
+		if not self._hasValidDeviceID():
+			logging.error("Cannot subscribe: invalid configured device ID.")
+			return
+		topic = self.createTopicName(ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE)
+		self.mqttClient.subscribe(topic=topic, qos=self.defaultQos)
 
 		self.mqttClient.message_callback_add( \
-			sub = ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE.value, \
+			sub = topic, \
 			callback = self.onActuatorCommandMessage)
 
 	def onDisconnect(self, client, userdata, flags, reason_code, properties):
@@ -332,6 +338,17 @@ class MqttClientConnector(IPubSubClient):
 			except Exception:
 				logging.exception("Failed to convert incoming actuation command payload to ActuatorData: ")
 	
+	def createTopicName(self, resource: ResourceNameEnum) -> str:
+		"""Return the MQTT topic using the configured device ID, not the client ID."""
+		product, _, resourceType = resource.value.split('/', 2)
+		return f'{product}/{self.deviceLocationID}/{resourceType}'
+
+	def _hasValidDeviceID(self) -> bool:
+		"""Check that the configured ID is one literal MQTT topic level."""
+		deviceID = self.deviceLocationID
+		return bool(deviceID and deviceID == deviceID.strip()
+			and not any(c in deviceID for c in '+#/\x00'))
+
 	def publishMessage(self, resource: ResourceNameEnum = None, msg: str = None, qos: int = None) -> bool:
 		"""
 		Publishes a message to the resource's topic and returns once paho
@@ -367,8 +384,12 @@ class MqttClientConnector(IPubSubClient):
 			logging.warning('MQTT client not yet initialized. Cannot publish message to topic: ' + resource.value)
 			return False
 
+		if not self._hasValidDeviceID():
+			logging.warning("Cannot publish: invalid configured device ID.")
+			return False
+
 		# queued, not acknowledged. Safe to call from a paho callback.
-		msgInfo = self.mqttClient.publish(topic = resource.value, payload = msg, qos = qos)
+		msgInfo = self.mqttClient.publish(topic=self.createTopicName(resource), payload=msg, qos=qos)
 
 		if msgInfo.rc != mqttClient.MQTT_ERR_SUCCESS:
 			logging.warning('Failed to publish message to topic: %s. %s', resource.value, mqttClient.error_string(msgInfo.rc))
@@ -403,7 +424,9 @@ class MqttClientConnector(IPubSubClient):
 
 		logging.info('Subscribing to topic %s', resource.value)
 
-		rc, mid = self.mqttClient.subscribe(resource.value, qos)
+		if not self._hasValidDeviceID():
+			return False
+		rc, mid = self.mqttClient.subscribe(self.createTopicName(resource), qos)
 
 		if rc != mqttClient.MQTT_ERR_SUCCESS:
 			logging.warning('Failed to subscribe to topic: %s. %s', resource.value, mqttClient.error_string(rc))
@@ -431,7 +454,9 @@ class MqttClientConnector(IPubSubClient):
 
 		logging.info('Unsubscribing from topic %s', resource.value)
 
-		rc, mid = self.mqttClient.unsubscribe(resource.value)
+		if not self._hasValidDeviceID():
+			return False
+		rc, mid = self.mqttClient.unsubscribe(self.createTopicName(resource))
 
 		if rc != mqttClient.MQTT_ERR_SUCCESS:
 			logging.warning('Failed to unsubscribe from topic: %s. %s', resource.value, mqttClient.error_string(rc))

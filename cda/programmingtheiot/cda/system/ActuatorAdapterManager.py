@@ -21,6 +21,7 @@ from programmingtheiot.common.IDataMessageListener import IDataMessageListener
 from programmingtheiot.data.ActuatorData import ActuatorData
 
 from programmingtheiot.cda.sim.HvacActuatorSimTask import HvacActuatorSimTask
+from programmingtheiot.cda.sim.BaseActuatorSimTask import BaseActuatorSimTask
 from programmingtheiot.cda.sim.HumidifierActuatorSimTask import HumidifierActuatorSimTask
 
 class ActuatorAdapterManager(object):
@@ -123,6 +124,11 @@ class ActuatorAdapterManager(object):
 
 			self.humidifierActuator = HumidifierActuatorSimTask()
 			self.hvacActuator = HvacActuatorSimTask()
+			if self.configUtil.getBoolean(ConfigConst.CONSTRAINED_DEVICE, "enableEnergyHeartbeat"):
+				self.ledDisplayActuator = BaseActuatorSimTask(
+					name=ConfigConst.LED_ACTUATOR_NAME,
+					typeID=ConfigConst.LED_DISPLAY_ACTUATOR_TYPE,
+					simpleName="LED")
 		else:
 			logging.info("ActuatorAdapterManager using SenseHAT emulator actuators.")
 

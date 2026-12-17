@@ -22,6 +22,7 @@ from programmingtheiot.common.ConfigUtil import ConfigUtil
 from programmingtheiot.common.IDataMessageListener import IDataMessageListener
 
 from programmingtheiot.cda.sim.SensorDataGenerator import SensorDataGenerator
+from programmingtheiot.cda.sim.EnergyHeartbeatSensor import EnergyHeartbeatSensor, ScenarioSensor
 from programmingtheiot.cda.sim.HumiditySensorSimTask import HumiditySensorSimTask
 from programmingtheiot.cda.sim.TemperatureSensorSimTask import TemperatureSensorSimTask
 from programmingtheiot.cda.sim.PressureSensorSimTask import PressureSensorSimTask
@@ -29,7 +30,7 @@ from programmingtheiot.cda.sim.PressureSensorSimTask import PressureSensorSimTas
 class SensorAdapterManager(object):
 	"""
 	Manages the CDA's sensor tasks. On each poll cycle (via APScheduler) it
-	generates humidity, pressure, and temperature telemetry, tags each
+	generates humidity, temperature, and pressure or power telemetry, tags each
 	reading with the device location ID, and forwards it to the
 	IDataMessageListener. Uses simulated sensors, or SenseHAT emulator
 	sensors when enableEmulator is True.
@@ -71,6 +72,13 @@ class SensorAdapterManager(object):
 		self.tempAdapter     = None
 
 		self._initEnvironmentalSensorTasks()
+		if self.configUtil.getBoolean(ConfigConst.CONSTRAINED_DEVICE, "enableEnergyHeartbeat"):
+			self.pressureAdapter = EnergyHeartbeatSensor()
+			if self.configUtil.getBoolean(ConfigConst.CONSTRAINED_DEVICE, "enableEnergyDemoProfile"):
+				self.humidityAdapter = ScenarioSensor(ConfigConst.HUMIDITY_SENSOR_NAME,
+					ConfigConst.HUMIDITY_SENSOR_TYPE, (25, 25, 25, 43, 43, 43, 43, 43))
+				self.tempAdapter = ScenarioSensor(ConfigConst.TEMP_SENSOR_NAME,
+					ConfigConst.TEMP_SENSOR_TYPE, (22, 23, 21, 19, 19, 17, 17, 19))
 
 	def handleTelemetry(self):
 		"""
