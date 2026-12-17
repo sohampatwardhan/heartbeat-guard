@@ -12,6 +12,7 @@
 package programmingtheiot.gda.connection;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Properties;
 import java.util.concurrent.BlockingDeque;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingDeque;
@@ -33,8 +34,8 @@ import programmingtheiot.data.SensorData;
 import programmingtheiot.data.SystemPerformanceData;
 
 /**
- * Publishes edge telemetry to a cloud MQTT broker and listens for an
- * LED command coming back.
+ * Publishes edge telemetry and listens for an LED command over MQTT.
+ * In the semester project, telemetry uses HTTPS while cloud commands remain MQTT.
  * <p>
  * The MQTT work is delegated to {@link MqttClientConnector}, pointed at
  * {@code [Cloud.GatewayService]}. Topic names are
@@ -77,6 +78,7 @@ public class CloudClientConnector implements ICloudClient, IConnectionListener
 	
 	private String topicPrefix = "";
 	private MqttClientConnector mqttClient = null;
+	private UbidotsHttpsTelemetry httpsTelemetry = null;
 	private IDataMessageListener dataMsgListener = null;
 	private int qosLevel = 1;
 	
@@ -103,6 +105,14 @@ public class CloudClientConnector implements ICloudClient, IConnectionListener
 		super();
 		
 		ConfigUtil configUtil = ConfigUtil.getInstance();
+		if (configUtil.getBoolean(ConfigConst.CLOUD_GATEWAY_SERVICE, "enableHttpsTelemetry")) {
+			Properties credentials = configUtil.getCredentials(ConfigConst.CLOUD_GATEWAY_SERVICE);
+			if (credentials == null) {
+				throw new IllegalStateException("HTTPS telemetry is enabled but Ubidots credentials are unavailable");
+			}
+			this.httpsTelemetry = new UbidotsHttpsTelemetry(
+				credentials.getProperty(ConfigConst.USER_NAME_TOKEN_KEY));
+		}
 		
 		this.topicPrefix =
 			configUtil.getProperty(ConfigConst.CLOUD_GATEWAY_SERVICE, ConfigConst.BASE_TOPIC_KEY);
@@ -243,12 +253,15 @@ public class CloudClientConnector implements ICloudClient, IConnectionListener
 		ad.setName(ConfigConst.LED_ACTUATOR_NAME);
 		ad.setValue((float) -1.0);
 		
-		this.ledTopic = createTopicName(ledListener.getResource().getDeviceName(), ad.getName());
+		// Use a separate command channel for Lab 12 so Lab 11 events cannot
+		// also command the simulated device during this demonstration.
+		String cloudVariable = this.httpsTelemetry == null ? ad.getName() : "lab12-led-command";
+		this.ledTopic = createTopicName(ledListener.getResource().getDeviceName(), cloudVariable);
 		
 		String adJson = DataUtil.getInstance().actuatorDataToTimeAndValueJson(ad);
 		
 		// front of the queue, so the variable is created before older readings go out
-		enqueueMessage(new CloudMessage(this.ledTopic, adJson), true);
+		enqueueMessage(new CloudMessage(this.ledTopic, adJson, false), true);
 		this.mqttClient.subscribeToTopic(this.ledTopic, this.qosLevel, ledListener);
 	}
 	
@@ -316,7 +329,15 @@ public class CloudClientConnector implements ICloudClient, IConnectionListener
 				_Logger.warning("Failed to send memory utilization data to cloud service.");
 			}
 			
-			return (cpuDataSuccess && memDataSuccess);
+			boolean diskDataSuccess = true;
+			if (resource == ResourceNameEnum.GDA_SYSTEM_PERF_MSG_RESOURCE) {
+				SensorData diskData = new SensorData();
+				diskData.updateData(data);
+				diskData.setName("disk-util");
+				diskData.setValue(data.getDiskUtilization());
+				diskDataSuccess = sendEdgeDataToCloud(resource, diskData);
+			}
+			return cpuDataSuccess && memDataSuccess && diskDataSuccess;
 		}
 		
 		return false;
@@ -453,7 +474,7 @@ public class CloudClientConnector implements ICloudClient, IConnectionListener
 			return false;
 		}
 		
-		return enqueueMessage(new CloudMessage(topicName, payload), false);
+		return enqueueMessage(new CloudMessage(topicName, payload, this.httpsTelemetry != null), false);
 	}
 	
 	/**
@@ -491,22 +512,18 @@ public class CloudClientConnector implements ICloudClient, IConnectionListener
 	private void publishNextQueuedMessage()
 	{
 		try {
-			if (this.mqttClient == null || ! this.mqttClient.isConnected()) {
-				return;
-			}
-			
 			if (System.currentTimeMillis() < this.nextAttemptMillis) {
 				return;
 			}
 			
 			CloudMessage msg = this.publishQueue.peekFirst();
 			
-			if (msg == null) {
+			if (msg == null || (!msg.https && (this.mqttClient == null || !this.mqttClient.isConnected()))) {
 				return;
 			}
 			
-			boolean sent =
-				this.mqttClient.publishMessage(
+			boolean sent = msg.https ? this.httpsTelemetry.publish(msg.topicName, msg.payload)
+				: this.mqttClient.publishMessage(
 					msg.topicName, msg.payload.getBytes(StandardCharsets.UTF_8), this.qosLevel);
 			
 			if (sent) {
@@ -547,11 +564,13 @@ public class CloudClientConnector implements ICloudClient, IConnectionListener
 	{
 		private final String topicName;
 		private final String payload;
+		private final boolean https;
 		
-		CloudMessage(String topicName, String payload)
+		CloudMessage(String topicName, String payload, boolean https)
 		{
 			this.topicName = topicName;
 			this.payload = payload;
+			this.https = https;
 		}
 	}
 	

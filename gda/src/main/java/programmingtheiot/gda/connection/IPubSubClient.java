@@ -47,6 +47,19 @@ public interface IPubSubClient
 	public boolean publishMessage(ResourceNameEnum topicName, String msg, int qos);
 
 	/**
+	 * Publishes to a particular edge device if supported by this connector.
+	 * @param resource The message resource.
+	 * @param deviceID The destination device.
+	 * @param msg The message payload.
+	 * @param qos The requested quality of service.
+	 * @return Whether the publish was accepted.
+	 */
+	default boolean publishMessage(ResourceNameEnum resource, String deviceID, String msg, int qos)
+	{
+		return publishMessage(resource, msg, qos);
+	}
+
+	/**
 	 * Attempts to subscribe to a topic with the given qos hosted by the
 	 * pub/sub broker / server. If not already connected, the sub-class
 	 * implementation should either throw an exception, or handle the exception

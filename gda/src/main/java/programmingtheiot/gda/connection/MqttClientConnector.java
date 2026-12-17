@@ -386,7 +386,8 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 			return false;
 		}
 
-		return unsubscribeFromTopic(topicName.getResourceName());
+		return unsubscribeFromTopic(this.useCloudGatewayConfig
+			? topicName.getResourceName() : createTopicName(topicName, "+"));
 	}
 
 	/**
@@ -755,24 +756,55 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 				ConfigConst.MQTT_GATEWAY_SERVICE, ConfigConst.DEFAULT_QOS_KEY, ConfigConst.DEFAULT_QOS);
 		
 		this.subscribeToTopic(
-			ResourceNameEnum.CDA_ACTUATOR_RESPONSE_RESOURCE.getResourceName(),
+			createTopicName(ResourceNameEnum.CDA_ACTUATOR_RESPONSE_RESOURCE, "+"),
 			qos,
 			new ActuatorResponseMessageListener(
 				ResourceNameEnum.CDA_ACTUATOR_RESPONSE_RESOURCE, this.dataMsgListener));
 		
 		this.subscribeToTopic(
-			ResourceNameEnum.CDA_SENSOR_MSG_RESOURCE.getResourceName(),
+			createTopicName(ResourceNameEnum.CDA_SENSOR_MSG_RESOURCE, "+"),
 			qos,
 			new SensorDataMessageListener(
 				ResourceNameEnum.CDA_SENSOR_MSG_RESOURCE, this.dataMsgListener));
 		
 		this.subscribeToTopic(
-			ResourceNameEnum.CDA_SYSTEM_PERF_MSG_RESOURCE.getResourceName(),
+			createTopicName(ResourceNameEnum.CDA_SYSTEM_PERF_MSG_RESOURCE, "+"),
 			qos,
 			new SystemPerformanceDataMessageListener(
 				ResourceNameEnum.CDA_SYSTEM_PERF_MSG_RESOURCE, this.dataMsgListener));
 	}
 	
+	/**
+	 * Builds a topic for one device or an explicit subscription filter.
+	 * @param resource The message resource.
+	 * @param deviceID The device ID or single-level subscription wildcard.
+	 * @return The MQTT topic or filter.
+	 */
+	protected String createTopicName(ResourceNameEnum resource, String deviceID)
+	{
+		return resource.getProductName() + "/" + deviceID + "/" + resource.getResourceType();
+	}
+
+	/**
+	 * Publishes only to a literal device topic, never to a wildcard.
+	 * @param resource The message resource.
+	 * @param deviceID The configured destination.
+	 * @param msg The message payload.
+	 * @param qos The requested quality of service.
+	 * @return Whether the publish was accepted for delivery.
+	 */
+	@Override
+	public boolean publishMessage(ResourceNameEnum resource, String deviceID, String msg, int qos)
+	{
+		if (resource == null || msg == null || msg.isBlank() || deviceID == null
+			|| deviceID.isBlank() || !deviceID.equals(deviceID.trim())
+			|| deviceID.contains("/") || deviceID.contains("+") || deviceID.contains("#")
+			|| deviceID.indexOf(0) >= 0) {
+			return false;
+		}
+		return publishMessage(createTopicName(resource, deviceID), msg.getBytes(StandardCharsets.UTF_8), qos);
+	}
+
 	/**
 	 * Publishes raw bytes. {@link CloudClientConnector} calls this so it
 	 * can use a cloud-specific topic name.
@@ -1007,6 +1039,11 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 							DataUtil.getInstance().jsonToActuatorData(
 								new String(payload, StandardCharsets.UTF_8));
 						
+						if (actuatorData == null || !matchesEdgeDevice(topic, resource, actuatorData.getLocationID())) {
+							_Logger.warning("Ignoring edge payload whose device ID does not match the MQTT topic.");
+							return;
+						}
+
 						_Logger.info("Received ActuatorData response: " + actuatorData.getValue());
 						
 						if (dataMsgListener != null) {
@@ -1062,6 +1099,11 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 							DataUtil.getInstance().jsonToSensorData(
 								new String(payload, StandardCharsets.UTF_8));
 						
+						if (sensorData == null || !matchesEdgeDevice(topic, resource, sensorData.getLocationID())) {
+							_Logger.warning("Ignoring edge payload whose device ID does not match the MQTT topic.");
+							return;
+						}
+
 						_Logger.info("Received SensorData: " + sensorData.getName() + " = " + sensorData.getValue());
 						
 						if (dataMsgListener != null) {
@@ -1117,6 +1159,11 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 							DataUtil.getInstance().jsonToSystemPerformanceData(
 								new String(payload, StandardCharsets.UTF_8));
 						
+						if (data == null || !matchesEdgeDevice(topic, resource, data.getLocationID())) {
+							_Logger.warning("Ignoring edge payload whose device ID does not match the MQTT topic.");
+							return;
+						}
+
 						_Logger.info(
 							"Received SystemPerformanceData: cpu=" + data.getCpuUtilization() +
 							", mem=" + data.getMemoryUtilization());
@@ -1132,6 +1179,14 @@ public class MqttClientConnector implements IPubSubClient, MqttCallbackExtended
 		}
 	}
 	
+	/** Checks that an edge payload is received on the topic named by its device ID. */
+	private boolean matchesEdgeDevice(String topic, ResourceNameEnum resource, String deviceID)
+	{
+		return deviceID != null && !deviceID.isBlank() && !deviceID.contains("/")
+			&& !deviceID.contains("+") && !deviceID.contains("#")
+			&& createTopicName(resource, deviceID).equals(topic);
+	}
+
 	/**
 	 * Copies the payload before returning from Paho's callback. The library
 	 * may reuse the array after {@code messageArrived} returns.

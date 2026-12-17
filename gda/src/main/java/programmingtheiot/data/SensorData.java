@@ -33,6 +33,21 @@ public class SensorData extends BaseIotData implements Serializable
 	
 	// constructors
 	
+	private String heartbeatSession;
+	private long heartbeatSequence;
+
+	/** @return The boot session from a simulated power reading, or null. */
+	public String getHeartbeatSession()
+	{
+		return this.heartbeatSession;
+	}
+
+	/** @return The positive sequence of a heartbeat, or zero for other readings. */
+	public long getHeartbeatSequence()
+	{
+		return this.heartbeatSequence;
+	}
+
 	/**
 	 * Default. Uses the base class defaults (name, location ID and time stamp).
 	 * 

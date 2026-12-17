@@ -102,6 +102,12 @@ public class SystemPerformanceManager
 		spd.setLocationID(this.locationID);
 		spd.setCpuUtilization(cpuUtil);
 		spd.setMemoryUtilization(memUtil);
+		// Report the filesystem volume used by the running gateway process.
+		java.io.File storage = new java.io.File(".");
+		long total = storage.getTotalSpace();
+		if (total > 0) {
+			spd.setDiskUtilization((float) (100.0 * (total - storage.getFreeSpace()) / total));
+		}
 
 		if (this.dataMsgListener != null) {
 			this.dataMsgListener.handleSystemPerformanceMessage(

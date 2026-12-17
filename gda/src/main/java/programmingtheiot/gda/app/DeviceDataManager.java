@@ -10,7 +10,14 @@
  */
 
 package programmingtheiot.gda.app;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.OffsetDateTime;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.time.temporal.ChronoUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -90,6 +97,12 @@ public class DeviceDataManager implements IDataMessageListener
 	// QoS for commands published to the CDA, from [Mqtt.GatewayService] defaultQoS
 	private int     actuatorCommandQos = ConfigConst.DEFAULT_QOS;
 	
+	// The energy feature is opt-in so earlier labs still run with their original setup.
+	private EnergyHealthMonitor energyHealth;
+	private ScheduledExecutorService energyTimer;
+	private Path latestDataDirectory;
+	private static final String POWER_LABEL = "power-watts";
+
 	// constructors
 	
 	/**
@@ -124,6 +137,13 @@ public class DeviceDataManager implements IDataMessageListener
 				ConfigConst.GATEWAY_DEVICE, ConfigConst.ENABLE_PERSISTENCE_CLIENT_KEY);
 		
 		loadHumidityRules(configUtil);
+		if (configUtil.getBoolean(ConfigConst.GATEWAY_DEVICE, "enableEnergyHeartbeat")) {
+			int staleSeconds = Math.max(2, configUtil.getInteger(
+				ConfigConst.GATEWAY_DEVICE, "energyStaleSeconds", 90));
+			this.energyHealth = new EnergyHealthMonitor(TimeUnit.SECONDS.toNanos(staleSeconds));
+			this.latestDataDirectory = Path.of(configUtil.getProperty(
+				ConfigConst.GATEWAY_DEVICE, "energyLatestDataDir", "var/labmodule12"));
+		}
 		
 		initManager();
 	}
@@ -279,7 +299,16 @@ public class DeviceDataManager implements IDataMessageListener
 				_Logger.warning("Error flag set for SensorData instance.");
 			}
 			
+			if (this.energyHealth != null && POWER_LABEL.equals(data.getName())) {
+				EnergyHealthMonitor.Observation outcome = this.energyHealth.accept(
+					data.getLocationID(), data.getHeartbeatSession(), data.getHeartbeatSequence(), System.nanoTime());
+				publishEnergyHealth(data.getLocationID(), outcome);
+				if (!outcome.accepted) {
+					return false;
+				}
+			}
 			String jsonData = DataUtil.getInstance().sensorDataToJson(data);
+			saveLatest("sensor", data.getLocationID(), data.getName(), jsonData);
 			
 			_Logger.fine("SensorData JSON: " + jsonData);
 			
@@ -319,6 +348,8 @@ public class DeviceDataManager implements IDataMessageListener
 			}
 			
 			String jsonData = DataUtil.getInstance().systemPerformanceDataToJson(data);
+			saveLatest(resourceName == ResourceNameEnum.GDA_SYSTEM_PERF_MSG_RESOURCE
+				? "gateway-performance" : "edge-performance", data.getLocationID(), "latest", jsonData);
 			
 			_Logger.fine("SystemPerformanceData JSON: " + jsonData);
 			
@@ -356,6 +387,11 @@ public class DeviceDataManager implements IDataMessageListener
 	public void startManager()
 	{
 		_Logger.info("Starting DeviceDataManager...");
+		if (this.energyHealth != null && this.energyTimer == null) {
+			this.energyTimer = Executors.newSingleThreadScheduledExecutor();
+			this.energyTimer.scheduleAtFixedRate(() -> this.energyHealth.expire(System.nanoTime())
+				.forEach(this::publishEnergyHealth), 1L, 1L, TimeUnit.SECONDS);
+		}
 
 		if (this.mqttClient != null) {
 			if (this.mqttClient.connectClient()) {
@@ -401,6 +437,10 @@ public class DeviceDataManager implements IDataMessageListener
 	public void stopManager()
 	{
 		_Logger.info("Stopping DeviceDataManager...");
+		if (this.energyTimer != null) {
+			this.energyTimer.shutdownNow();
+			this.energyTimer = null;
+		}
 		
 		if (this.sysPerfMgr != null) {
 			this.sysPerfMgr.stopManager();
@@ -438,6 +478,52 @@ public class DeviceDataManager implements IDataMessageListener
 
 	
 	// private methods
+
+	/** Records health and requests a simulated safe state on an alert transition. */
+	private void publishEnergyHealth(String device, EnergyHealthMonitor.Observation observation)
+	{
+		if (!observation.changed) {
+			return;
+		}
+		_Logger.info("Energy health " + device + " = " + observation.health + ", missed=" + observation.missed);
+		SensorData health = new SensorData();
+		health.setLocationID(device);
+		health.setName("energy-health");
+		health.setValue(observation.health.ordinal());
+		saveLatest("health", device, "latest", DataUtil.getInstance().sensorDataToJson(health));
+		handleUpstreamTransmission(ResourceNameEnum.CDA_SENSOR_MSG_RESOURCE, health);
+		if (observation.health == EnergyHealthMonitor.Health.ALERT) {
+			ActuatorData safe = new ActuatorData();
+			safe.setTypeID(ConfigConst.HVAC_ACTUATOR_TYPE);
+			safe.setLocationID(device);
+			safe.setName(ConfigConst.HVAC_ACTUATOR_NAME);
+			safe.setCommand(ConfigConst.OFF_COMMAND);
+			safe.setStateData("Gateway stale or missing energy samples");
+			sendActuatorCommandtoCda(ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE, safe);
+		}
+	}
+
+	/** Saves the latest JSON record as a per-device, per-stream file. */
+	private synchronized void saveLatest(String category, String device, String item, String json)
+	{
+		if (this.latestDataDirectory == null || device == null || item == null) {
+			return;
+		}
+		// Use an unambiguous filesystem encoding. An MQTT identifier is not a path.
+		java.util.Base64.Encoder key = java.util.Base64.getUrlEncoder().withoutPadding();
+		java.nio.charset.Charset utf8 = java.nio.charset.StandardCharsets.UTF_8;
+		String name = category + "." + key.encodeToString(device.getBytes(utf8))
+			+ "." + key.encodeToString(item.getBytes(utf8)) + ".json";
+		try {
+			Files.createDirectories(this.latestDataDirectory);
+			Path temp = this.latestDataDirectory.resolve(name + ".tmp");
+			Files.writeString(temp, json);
+			Files.move(temp, this.latestDataDirectory.resolve(name), StandardCopyOption.REPLACE_EXISTING);
+		} catch (IOException e) {
+			_Logger.log(Level.WARNING, "Cannot save latest " + category + " data.", e);
+		}
+	}
+
 	
 	/**
 	 * Creates the managers and connections this class will use. This does
@@ -704,7 +790,7 @@ public class DeviceDataManager implements IDataMessageListener
 		if (this.enableMqttClient && this.mqttClient != null) {
 			String jsonData = DataUtil.getInstance().actuatorDataToJson(data);
 			
-			if (this.mqttClient.publishMessage(resource, jsonData, this.actuatorCommandQos)) {
+			if (this.mqttClient.publishMessage(resource, data.getLocationID(), jsonData, this.actuatorCommandQos)) {
 				_Logger.info("Published ActuatorData command from GDA to CDA: " + data.getCommand());
 			} else {
 				_Logger.warning(
