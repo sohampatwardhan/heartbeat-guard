@@ -2,8 +2,7 @@
 
 ## Description
 
-My project is a home energy monitoring and control system with a check on whether its devices can be trusted. A simulated energy device (the CDA) sends power, temperature and humidity readings to the gateway (the GDA) together with a heartbeat. The GDA checks the heartbeats for gaps in the sequence, repeated messages and long silences, keeps the latest data and each device's state in a local store, shows the device's health in Ubidots, and sends a control command back to the device when something looks wrong. Ubidots can also send an event back to the GDA, which turns it into a command for the CDA. I will demonstrate it by replaying and dropping messages on purpose.
-
+My project is a home energy monitoring and control system that checks whether readings are still current enough to act on. A simulated edge device sends power, temperature, and humidity readings to a gateway. The gateway checks the power reporting sequence for repeated readings, gaps, and silence, and shares the readings and device health with Ubidots. Ubidots can also send an event back through the gateway to the edge device.
 
 
 ## What - The Problem 
@@ -26,48 +25,40 @@ This is also something other people should care about. Homes increasingly rely o
 
 ```mermaid
 flowchart LR
-    subgraph EDGE["Edge tier"]
-        direction TB
-        CDA["CDA (Python)<br>3 sensors: power,<br>temperature, humidity<br>heartbeat builder<br>actuators: HVAC and LED"]
-        ATK["Attack script (demo only)<br>replay / drop / block"]
-    end
+    CDA["Constrained Device App (Python)<br/>Power, temperature, humidity<br/>Simulated HVAC, humidifier and LED"]
+    MQTT["Local Mosquitto broker"]
+    GDA["Gateway Device App (Java)<br/>Device health and actuation rules"]
+    STORE[("Persistent local files<br/>Latest telemetry, performance and health")]
+    UBI["Ubidots<br/>Time-series dashboard and event rules"]
 
-    BROKER["MQTT broker<br>(Mosquitto)"]
-
-    subgraph GATE["Gateway tier"]
-        direction TB
-        GDA["GDA (Java)<br>heartbeat checker:<br>gap / repeat / silence<br>state: OK, SUSPECT, ALERT"]
-        STORE[("Local store<br>latest data, last seq,<br>state per device")]
-    end
-
-    subgraph CLOUD["Cloud tier"]
-        UBI["Ubidots<br>power, state,<br>missed count, alert"]
-    end
-
-    CDA -->|"MQTT + TLS: readings + heartbeat<br>(id, seq, last seq, time)"| BROKER
-    BROKER -->|"MQTT + TLS"| GDA
-    GDA -->|"MQTT + TLS: control command"| BROKER
-    BROKER -->|"MQTT + TLS"| CDA
-    ATK -.->|"interferes with messages"| BROKER
-    GDA <--> STORE
-    GDA -->|"HTTPS: state + readings"| UBI
-    UBI -->|"MQTT + TLS: cloud event<br>(actuation variable)"| GDA
+    CDA -->|"MQTT over TLS: readings, heartbeat and actuator responses"| MQTT
+    MQTT -->|"MQTT over TLS: telemetry by device ID"| GDA
+    GDA -->|"MQTT over TLS: device-specific command"| MQTT
+    MQTT -->|"MQTT over TLS: command to the named device"| CDA
+    GDA -->|"Save latest received and internal samples"| STORE
+    GDA -->|"HTTPS: publish readings and gateway performance"| UBI
+    UBI -->|"MQTT over TLS: cloud event writes an actuation value"| GDA
 ```
 
-The CDA simulates a power reading every few seconds, reads two more sensors (temperature and humidity), and sends them with a heartbeat that carries the device id, a sequence number, the number of the last message it sent, and a timestamp. The messages go over MQTT with TLS through a Mosquitto broker to the GDA. The GDA checks each heartbeat for three things: a gap in the sequence numbers, a repeated number (a replay), and a timer running out with nothing received (silence). It keeps a state for the device (OK, SUSPECT or ALERT), and a few missed messages in a row are tolerated so that normal packet loss does not cause alerts.
+The Python Constrained Device Application (CDA) will send simulated power, temperature, and humidity readings and its processor and memory readings. Each power reading will also carry a session ID and a sequence number. This builds on the edge, gateway, and cloud architecture in King’s course text [3]. The Java Gateway Device Application (GDA) will track readings by device ID: a small gap or a repeated sequence can mark a device suspect, while a longer gap or sustained silence can raise an alert. Repeated readings will not refresh the liveness timer. The GDA will save the latest sensor readings, CDA processor and memory measurements, gateway processor, memory and disk measurements, and device health to files that remain available after a restart.
 
-The GDA keeps the latest readings, the CDA and GDA performance data, and the last sequence number and state of each device in a local store, so the checker can pick up where it left off after a restart. It publishes the state and readings to Ubidots over HTTPS, and receives cloud events from Ubidots over MQTT, so it speaks two protocols and the link to the cloud goes both ways. It can send a control command back to the CDA, for example to switch the emulated HVAC or LED actuator to a safe state. That command has two sources: the checker's own ALERT, and an Ubidots event on the missed-count or alert variable that writes an actuation variable the GDA subscribes to. A small attack script replays and drops messages so I can show the checker reacting. The protocols and details may change during implementation. If there is time, a stronger version could chain the heartbeats together with hashes [3], but the sequence-number version comes first.
+The gateway will use **HTTP over TLS (HTTPS)** to send telemetry to Ubidots and **MQTT over TLS** to receive events from Ubidots and to communicate with the CDA. The CDA will use a local temperature threshold to switch its simulated HVAC. The GDA will use a separate humidity rule to command the simulated humidifier. In Ubidots, a power threshold will write to the LED actuation variable. The gateway will route that event to the named CDA, which will apply the simulated LED command and report the response. This separates the local, gateway, and cloud sources of actuation.
+
+### MoSCoW priorities
+
+| Priority | Scope |
+| --- | --- |
+| **Must have** | Two-way, encrypted CDA–GDA and GDA–Ubidots communication; both HTTPS and MQTT on the gateway; power, temperature, humidity, and system performance telemetry; persistent gateway files; device-specific MQTT topics and command responses; distinct CDA, GDA, and cloud actuation; heartbeat checks for repeats, gaps, and silence; an uninterrupted 1-hour run, automated tests, dashboard and cloud-event evidence, and the required write-ups and presentation. |
+| **Should have** | Report detection delay and unnecessary alerts for a small, labeled set of normal and abnormal sample sequences. |
+| **Could have** | Compare more than one silence threshold or add a second simulated device to the dashboard beyond the routing test. |
+| **Won’t have this time** | Prototype mains switching or real load control, cloud deployment beyond Ubidots, or cryptographic attestation that a physical device itself is trustworthy. |
 
 
+## Results - Expected Outcomes
 
-## Results - Expected Outcomes 
+An uninterrupted run of at least 1 hour will aim to show at least 30 samples per collected sensor or performance variable, including separate CDA and GDA performance readings. The logs should show at least 2 actuator events from each source: the CDA’s own rule, the GDA’s own rule, and Ubidots. I will capture the time-series dashboard and a cloud event together with the corresponding gateway command and CDA response. I will also check that the latest samples can still be read from disk after a gateway restart.
 
-If everything works, the GDA will flag a replayed heartbeat, a dropped message and a silent device within a few heartbeat intervals, and Ubidots will show the device change from OK to SUSPECT or ALERT. The control command will switch the emulated actuator to a safe state when the device is flagged. With normal levels of packet loss, the checker should stay in OK without raising false alerts.
-
-One run of an hour or more will produce at least 30 samples of each kind of data and the actuator events from both sources, with screenshots from Ubidots. I will also write unit tests for the heartbeat builder and for the checker's states (gap, repeat, silence and recovery).
-
-I will measure how many of the attacks are caught, how long detection takes, and how many false alerts appear when the attack script drops a controlled share of the messages (for example 3%, 5% and 10%). I will report medians and counts of lost messages, not just averages, because a few slow messages can distort an average. The project uses a simulated device, so it shows the idea works on the course stack but does not replace encryption or authentication. What I expect to learn is how much loss a heartbeat check can tolerate before it either misses attacks or cries wolf.
-
+I will use labeled test inputs to check normal sequences, repeated readings, gaps, silence, and recovery. An integration test will check that a command reaches the intended device and not the other device. This demonstrates application-level freshness monitoring on the course stack. It does not establish hardware identity or show that the readings themselves cannot be falsified.
 
 
 ## References
@@ -76,8 +67,7 @@ I will measure how many of the attacks are caught, how long detection takes, and
 
 [2] S. Patwardhan, "IoT-based home energy monitoring and control system," B.Eng. (Hons.) thesis, Dept. Elect. Electron. Eng., Univ. Nottingham, Nottingham, U.K., 2024. [Online]. Available: https://github.com/sohampatwardhan/IoT-Home-Energy-Monitoring-Control
 
-[3] C. Jin, Z. Yang, M. van Dijk, and J. Zhou, "Proof of aliveness," in *Proc. 35th Annu. Comput. Secur. Appl. Conf. (ACSAC)*, San Juan, PR, USA, Dec. 2019, pp. 1–16, doi: 10.1145/3359789.3359827.
-
+[3] A. King, *Programming the Internet of Things*. Sebastopol, CA, USA: O’Reilly Media, 2021. [Online]. Available: https://www.oreilly.com/library/view/programming-the-internet/9781492081401/
 
 
 EOF.
