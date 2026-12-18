@@ -65,6 +65,7 @@ Lab Module 12 tests:
 
 - Uninterrupted cloud run, December 17, 2026, 64 min 2 s (6:18:17–7:22:19 p.m. ET). The GDA received the CDA's data over MQTT with TLS, sent telemetry to Ubidots over HTTPS and received cloud commands over MQTT with TLS. Ubidots stored 55 points each for gateway CPU, memory and disk. The gateway logged 436 accepted HTTPS posts and no failed posts or MQTT reconnections. Its humidity rule triggered 14 humidifier commands (7 ON, 7 OFF), and it forwarded 7 complete LED ON/OFF cycles from the Ubidots power event. Details: [README-PROJECT-FINAL.md](README-PROJECT-FINAL.md).
 - Two-device routing check: each simulated CDA received its own commands, and the gateway consumed acknowledgments from both.
+- `MqttClientConnectorTest.testDeviceSpecificActuatorResponse`, run against a local Mosquitto broker in verbose mode on December 18, 2026 (also run in CI). A response published on `PIOT/constraineddevice001/ActuatorResponse` reached the GDA's listener through its `PIOT/+/ActuatorResponse` subscription, and publishing with `+` as the device ID was refused.
 
 Regression tests, run against a local Mosquitto broker in verbose mode on December 18, 2026 (also run in CI), with every broker log check found:
 

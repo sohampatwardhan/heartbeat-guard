@@ -65,6 +65,7 @@ Lab Module 12 tests:
 
 - Uninterrupted cloud run, December 17, 2026, 64 min 2 s (6:18:17–7:22:19 p.m. ET), CDA and GDA over MQTT with TLS. Ubidots stored 54 points each for power, temperature, humidity, CPU and memory. The CDA reported 27 local HVAC responses (14 ON, 13 OFF), 14 gateway-triggered humidifier responses (7 ON, 7 OFF) and 7 complete cloud-triggered LED ON/OFF cycles. Details: [README-PROJECT-FINAL.md](README-PROJECT-FINAL.md).
 - Two-device routing check: each simulated CDA received its own commands, and the gateway consumed acknowledgments from both.
+- `MqttClientConnectorTest.testDeviceSpecificActuatorCmd`, run against a local Mosquitto broker in verbose mode on December 18, 2026 (also run in CI). A command published on `PIOT/cda002/ActuatorCmd` was not delivered to the CDA, a command on `PIOT/constraineddevice001/ActuatorCmd` was, and publishing was refused when the device ID contained `+`.
 
 Regression tests, run against a local Mosquitto broker in verbose mode on December 18, 2026 (also run in CI). The broker log showed the CDA publishing only to `PIOT/constraineddevice001/...` topics and subscribing to `PIOT/constraineddevice001/ActuatorCmd`:
 
