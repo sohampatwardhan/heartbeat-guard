@@ -1,0 +1,430 @@
+[
+  {
+    "id": "f653000000000001",
+    "type": "tab",
+    "label": "Lab 12 \u2022 FlowFuse MQTT",
+    "disabled": false,
+    "info": "Recorded data only. Publishes only to the separate internal archive broker. No actuator writes."
+  },
+  {
+    "id": "f653000000000002",
+    "type": "mqtt-broker",
+    "name": "Isolated demo broker",
+    "broker": "tele6530-flowfuse-mqtt",
+    "port": "1883",
+    "clientid": "tele6530-flowfuse",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true,
+    "autoUnsubscribe": true
+  },
+  {
+    "id": "f653000000000003",
+    "type": "ui-base",
+    "name": "TELE 6530 \u2022 Lab 12",
+    "path": "/lab12-dashboard",
+    "includeClientData": false,
+    "acceptsClientConfig": [],
+    "showPathInSidebar": false,
+    "navigationStyle": "default",
+    "titleBarStyle": "default"
+  },
+  {
+    "id": "f653000000000004",
+    "type": "ui-theme",
+    "name": "Lab 12 Navy",
+    "colors": {
+      "surface": "#fff",
+      "primary": "#135795",
+      "bgPage": "#eff5fa",
+      "groupBg": "#ffffff",
+      "groupOutline": "#dce7f0"
+    },
+    "sizes": {
+      "pagePadding": "16px",
+      "groupGap": "12px",
+      "groupBorderRadius": "12px",
+      "widgetGap": "12px",
+      "density": "default"
+    }
+  },
+  {
+    "id": "f653000000000005",
+    "type": "ui-page",
+    "name": "Recorded run",
+    "ui": "f653000000000003",
+    "path": "/run",
+    "icon": "chart-line",
+    "layout": "grid",
+    "theme": "f653000000000004",
+    "order": 1,
+    "visible": true,
+    "disabled": false,
+    "breakpoints": [
+      {
+        "name": "Default",
+        "px": "0",
+        "cols": "3"
+      },
+      {
+        "name": "Tablet",
+        "px": "576",
+        "cols": "6"
+      },
+      {
+        "name": "Small Desktop",
+        "px": "768",
+        "cols": "9"
+      },
+      {
+        "name": "Desktop",
+        "px": "1024",
+        "cols": "12"
+      }
+    ]
+  },
+  {
+    "id": "f653000000000006",
+    "type": "ui-group",
+    "name": "Dec. 17 \u2022 Archived simulation, not live",
+    "page": "f653000000000005",
+    "width": "12",
+    "height": "1",
+    "order": 1,
+    "showTitle": true,
+    "visible": "true",
+    "disabled": "false"
+  },
+  {
+    "id": "f653000000000007",
+    "type": "ui-group",
+    "name": "Recorded telemetry",
+    "page": "f653000000000005",
+    "width": "12",
+    "height": "1",
+    "order": 2,
+    "showTitle": true,
+    "visible": "true",
+    "disabled": "false"
+  },
+  {
+    "id": "f65300000000000a",
+    "type": "inject",
+    "z": "f653000000000001",
+    "name": "Publish recorded run",
+    "x": 160,
+    "y": 100,
+    "wires": [
+      [
+        "f65300000000000b"
+      ]
+    ],
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "once": true,
+    "onceDelay": 2,
+    "repeat": "",
+    "crontab": "",
+    "payload": "",
+    "payloadType": "date"
+  },
+  {
+    "id": "f65300000000000b",
+    "type": "function",
+    "z": "f653000000000001",
+    "name": "Build 4 archive messages",
+    "x": 400,
+    "y": 100,
+    "wires": [
+      [
+        "f65300000000000c"
+      ]
+    ],
+    "func": "return [[{\"topic\": \"tele6530/lab12/archive/power\", \"payload\": \"[{\\\"minute\\\":1.183,\\\"value\\\":105.0},{\\\"minute\\\":2.35,\\\"value\\\":118.0},{\\\"minute\\\":3.517,\\\"value\\\":131.0},{\\\"minute\\\":4.683,\\\"value\\\":149.0},{\\\"minute\\\":5.85,\\\"value\\\":167.0},{\\\"minute\\\":7.017,\\\"value\\\":153.0},{\\\"minute\\\":8.183,\\\"value\\\":138.0},{\\\"minute\\\":9.35,\\\"value\\\":120.0},{\\\"minute\\\":10.517,\\\"value\\\":105.0},{\\\"minute\\\":11.683,\\\"value\\\":118.0},{\\\"minute\\\":12.85,\\\"value\\\":131.0},{\\\"minute\\\":14.017,\\\"value\\\":149.0},{\\\"minute\\\":15.183,\\\"value\\\":167.0},{\\\"minute\\\":16.35,\\\"value\\\":153.0},{\\\"minute\\\":17.517,\\\"value\\\":138.0},{\\\"minute\\\":18.683,\\\"value\\\":120.0},{\\\"minute\\\":19.85,\\\"value\\\":105.0},{\\\"minute\\\":21.017,\\\"value\\\":118.0},{\\\"minute\\\":22.183,\\\"value\\\":131.0},{\\\"minute\\\":23.35,\\\"value\\\":149.0},{\\\"minute\\\":24.517,\\\"value\\\":167.0},{\\\"minute\\\":25.683,\\\"value\\\":153.0},{\\\"minute\\\":26.85,\\\"value\\\":138.0},{\\\"minute\\\":28.017,\\\"value\\\":120.0},{\\\"minute\\\":29.183,\\\"value\\\":105.0},{\\\"minute\\\":30.35,\\\"value\\\":118.0},{\\\"minute\\\":31.517,\\\"value\\\":131.0},{\\\"minute\\\":32.683,\\\"value\\\":149.0},{\\\"minute\\\":33.85,\\\"value\\\":167.0},{\\\"minute\\\":35.017,\\\"value\\\":153.0},{\\\"minute\\\":36.183,\\\"value\\\":138.0},{\\\"minute\\\":37.35,\\\"value\\\":120.0},{\\\"minute\\\":38.517,\\\"value\\\":105.0},{\\\"minute\\\":39.683,\\\"value\\\":118.0},{\\\"minute\\\":40.85,\\\"value\\\":131.0},{\\\"minute\\\":42.017,\\\"value\\\":149.0},{\\\"minute\\\":43.183,\\\"value\\\":167.0},{\\\"minute\\\":44.35,\\\"value\\\":153.0},{\\\"minute\\\":45.517,\\\"value\\\":138.0},{\\\"minute\\\":46.683,\\\"value\\\":120.0},{\\\"minute\\\":47.85,\\\"value\\\":105.0},{\\\"minute\\\":49.017,\\\"value\\\":118.0},{\\\"minute\\\":50.183,\\\"value\\\":131.0},{\\\"minute\\\":51.35,\\\"value\\\":149.0},{\\\"minute\\\":52.517,\\\"value\\\":167.0},{\\\"minute\\\":53.683,\\\"value\\\":153.0},{\\\"minute\\\":54.85,\\\"value\\\":138.0},{\\\"minute\\\":56.017,\\\"value\\\":120.0},{\\\"minute\\\":57.183,\\\"value\\\":105.0},{\\\"minute\\\":58.35,\\\"value\\\":118.0},{\\\"minute\\\":59.517,\\\"value\\\":131.0},{\\\"minute\\\":60.683,\\\"value\\\":149.0},{\\\"minute\\\":61.85,\\\"value\\\":167.0},{\\\"minute\\\":63.017,\\\"value\\\":153.0}]\", \"qos\": 1, \"retain\": true}, {\"topic\": \"tele6530/lab12/archive/led\", \"payload\": \"[{\\\"minute\\\":5.883,\\\"value\\\":1},{\\\"minute\\\":7.083,\\\"value\\\":0},{\\\"minute\\\":15.267,\\\"value\\\":1},{\\\"minute\\\":16.433,\\\"value\\\":0},{\\\"minute\\\":24.583,\\\"value\\\":1},{\\\"minute\\\":25.75,\\\"value\\\":0},{\\\"minute\\\":33.933,\\\"value\\\":1},{\\\"minute\\\":35.1,\\\"value\\\":0},{\\\"minute\\\":43.267,\\\"value\\\":1},{\\\"minute\\\":44.417,\\\"value\\\":0},{\\\"minute\\\":52.6,\\\"value\\\":1},{\\\"minute\\\":53.767,\\\"value\\\":0},{\\\"minute\\\":61.933,\\\"value\\\":1},{\\\"minute\\\":63.083,\\\"value\\\":0}]\", \"qos\": 1, \"retain\": true}, {\"topic\": \"tele6530/lab12/archive/health\", \"payload\": \"\\\"OK at last update \\\\u2022 archived snapshot\\\"\", \"qos\": 1, \"retain\": true}, {\"topic\": \"tele6530/lab12/archive/last-ack\", \"payload\": \"\\\"OFF at 19:21:22 ET \\\\u2022 7 matched on/off cycles\\\"\", \"qos\": 1, \"retain\": true}]];",
+    "outputs": 1,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": []
+  },
+  {
+    "id": "f65300000000000c",
+    "type": "mqtt out",
+    "z": "f653000000000001",
+    "name": "Publish archive (retained)",
+    "x": 665,
+    "y": 100,
+    "wires": [],
+    "topic": "",
+    "qos": "1",
+    "retain": "true",
+    "broker": "f653000000000002"
+  },
+  {
+    "id": "f65300000000000d",
+    "type": "mqtt in",
+    "z": "f653000000000001",
+    "name": "Subscribe to archive /+",
+    "x": 160,
+    "y": 230,
+    "wires": [
+      [
+        "f65300000000000e"
+      ]
+    ],
+    "topic": "tele6530/lab12/archive/+",
+    "qos": "1",
+    "datatype": "utf8",
+    "broker": "f653000000000002",
+    "nl": false,
+    "rap": true,
+    "rh": 0
+  },
+  {
+    "id": "f65300000000000e",
+    "type": "json",
+    "z": "f653000000000001",
+    "name": "Decode JSON",
+    "x": 365,
+    "y": 230,
+    "wires": [
+      [
+        "f65300000000000f"
+      ]
+    ],
+    "property": "payload",
+    "action": "obj",
+    "pretty": false
+  },
+  {
+    "id": "f65300000000000f",
+    "type": "switch",
+    "z": "f653000000000001",
+    "name": "Route by MQTT topic",
+    "x": 570,
+    "y": 230,
+    "wires": [
+      [
+        "f653000000000010"
+      ],
+      [
+        "f653000000000011"
+      ],
+      [
+        "f653000000000012"
+      ],
+      [
+        "f653000000000013"
+      ],
+      [
+        "f653000000000014"
+      ]
+    ],
+    "property": "topic",
+    "propertyType": "msg",
+    "rules": [
+      {
+        "t": "eq",
+        "v": "tele6530/lab12/archive/power",
+        "vt": "str"
+      },
+      {
+        "t": "eq",
+        "v": "tele6530/lab12/archive/led",
+        "vt": "str"
+      },
+      {
+        "t": "eq",
+        "v": "tele6530/lab12/archive/health",
+        "vt": "str"
+      },
+      {
+        "t": "eq",
+        "v": "tele6530/lab12/archive/last-ack",
+        "vt": "str"
+      },
+      {
+        "t": "else"
+      }
+    ],
+    "checkall": "false",
+    "repair": false,
+    "outputs": 5
+  },
+  {
+    "id": "f653000000000010",
+    "type": "ui-chart",
+    "z": "f653000000000001",
+    "name": "Power \u2022 54 samples",
+    "x": 875,
+    "y": 190,
+    "wires": [
+      []
+    ],
+    "group": "f653000000000007",
+    "label": "Power \u2022 54 samples",
+    "order": 1,
+    "width": "12",
+    "height": "4",
+    "chartType": "line",
+    "category": "",
+    "categoryType": "str",
+    "xAxisLabel": "Minutes into recorded run",
+    "xAxisType": "linear",
+    "xAxisProperty": "minute",
+    "xAxisPropertyType": "property",
+    "xAxisFormat": "",
+    "xAxisFormatType": "auto",
+    "yAxisLabel": "W",
+    "yAxisProperty": "value",
+    "yAxisPropertyType": "property",
+    "ymin": "100",
+    "ymax": "175",
+    "xmin": "0",
+    "xmax": "65",
+    "action": "replace",
+    "showLegend": false,
+    "pointShape": "circle",
+    "pointRadius": 2,
+    "interpolation": "linear",
+    "removeOlder": 0,
+    "removeOlderUnit": "3600",
+    "removeOlderPoints": "",
+    "colors": [
+      "#135795"
+    ],
+    "textColorDefault": true,
+    "gridColorDefault": true
+  },
+  {
+    "id": "f653000000000011",
+    "type": "ui-chart",
+    "z": "f653000000000001",
+    "name": "Simulated LED acknowledgments \u2022 14 events",
+    "x": 875,
+    "y": 240,
+    "wires": [
+      []
+    ],
+    "group": "f653000000000007",
+    "label": "Simulated LED acknowledgments \u2022 14 events",
+    "order": 2,
+    "width": "12",
+    "height": "4",
+    "chartType": "scatter",
+    "category": "",
+    "categoryType": "str",
+    "xAxisLabel": "Minutes into recorded run",
+    "xAxisType": "linear",
+    "xAxisProperty": "minute",
+    "xAxisPropertyType": "property",
+    "xAxisFormat": "",
+    "xAxisFormatType": "auto",
+    "yAxisLabel": "0 = OFF, 1 = ON",
+    "yAxisProperty": "value",
+    "yAxisPropertyType": "property",
+    "ymin": "0",
+    "ymax": "1",
+    "xmin": "0",
+    "xmax": "65",
+    "action": "replace",
+    "showLegend": false,
+    "pointShape": "circle",
+    "pointRadius": 4,
+    "interpolation": "linear",
+    "removeOlder": 0,
+    "removeOlderUnit": "3600",
+    "removeOlderPoints": "",
+    "colors": [
+      "#a64b16"
+    ],
+    "textColorDefault": true,
+    "gridColorDefault": true
+  },
+  {
+    "id": "f653000000000012",
+    "type": "ui-text",
+    "z": "f653000000000001",
+    "name": "Gateway freshness",
+    "x": 875,
+    "y": 290,
+    "wires": [],
+    "group": "f653000000000006",
+    "order": 1,
+    "width": "6",
+    "height": "2",
+    "label": "Gateway freshness",
+    "layout": "col-center",
+    "format": "{{msg.payload}}",
+    "value": "payload",
+    "valueType": "msg",
+    "style": false
+  },
+  {
+    "id": "f653000000000013",
+    "type": "ui-text",
+    "z": "f653000000000001",
+    "name": "Last device acknowledgment",
+    "x": 875,
+    "y": 340,
+    "wires": [],
+    "group": "f653000000000006",
+    "order": 2,
+    "width": "6",
+    "height": "2",
+    "label": "Last device acknowledgment",
+    "layout": "col-center",
+    "format": "{{msg.payload}}",
+    "value": "payload",
+    "valueType": "msg",
+    "style": false
+  },
+  {
+    "id": "f653000000000014",
+    "type": "debug",
+    "z": "f653000000000001",
+    "name": "Unexpected archive topic",
+    "x": 875,
+    "y": 395,
+    "wires": [],
+    "active": false,
+    "tosidebar": true,
+    "complete": "topic",
+    "targetType": "msg"
+  },
+  {
+    "id": "f653000000000015",
+    "type": "comment",
+    "z": "f653000000000001",
+    "name": "1. Publish the recorded run",
+    "x": 180,
+    "y": 45,
+    "wires": [],
+    "info": "Click Publish recorded run to send the Dec. 17 simulation recording to the local MQTT broker. The four messages are retained so subscribers receive the latest snapshot on connect."
+  },
+  {
+    "id": "f653000000000016",
+    "type": "comment",
+    "z": "f653000000000001",
+    "name": "2. Subscribe and route",
+    "x": 170,
+    "y": 167,
+    "wires": [],
+    "info": "The MQTT input receives the four archive topics. JSON decodes each payload, and the switch routes it to the matching widget. Unexpected topics go to the debug node."
+  },
+  {
+    "id": "f653000000000017",
+    "type": "comment",
+    "z": "f653000000000001",
+    "name": "3. View the results",
+    "x": 875,
+    "y": 130,
+    "wires": [],
+    "info": "The charts show recorded power and simulated LED acknowledgments. The status cards show the last recorded values. This dashboard sends no device commands and does not contact Ubidots."
+  }
+]
