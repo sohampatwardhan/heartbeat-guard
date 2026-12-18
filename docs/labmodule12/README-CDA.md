@@ -1,0 +1,77 @@
+# Constrained Device Application (Connected Devices)
+
+## Lab Module 12 - Semester Project - CDA Components
+
+Be sure to implement all the PIOT-CDA-* issues (requirements) listed at [PIOT-INF-12-001 - Lab Module 12](https://github.com/orgs/programming-the-iot/projects/1#column-10488565).
+
+### Description
+
+>[!NOTE]
+> Include two full paragraphs describing your implementation approach by answering the questions listed below.
+
+What does your implementation do? 
+
+How does your implementation work?
+
+### Code Repository and Branch
+
+>[!NOTE]
+> Be sure to include the branch (e.g. https://github.com/programming-the-iot/python-components/tree/alpha001).
+
+URL: https://github.com/sohampatwardhan/cda-python-components/tree/labmodule12
+
+### UML Design Diagram(s)
+
+>[!NOTE]
+> Include one or more UML designs representing your solution. It's expected each
+> diagram you provide will look similar to, but not the same as, its counterpart in the
+> book [Programming the IoT](https://learning.oreilly.com/library/view/programming-the-internet/9781492081401/).
+
+
+### Unit Tests Executed
+
+>[!NOTE]
+> TA's will execute your unit tests. You only need to list each test case below
+> (e.g. ConfigUtilTest, DataUtilTest, etc). Be sure to include all previous tests, too,
+> since you need to ensure you haven't introduced regressions.
+
+Each module run in its own process (also run in CI):
+
+- `ConfigUtilDefaultTest`
+- `ConfigUtilCustomTest`
+- `SystemCpuUtilTaskTest`
+- `SystemMemUtilTaskTest`
+- `BaseIotDataTest`
+- `SensorDataTest`
+- `ActuatorDataTest`
+- `SystemPerformanceDataTest`
+- `HumiditySensorSimTaskTest`
+- `PressureSensorSimTaskTest`
+- `TemperatureSensorSimTaskTest`
+- `HumidifierActuatorSimTaskTest`
+- `HvacActuatorSimTaskTest`
+- `DataUtilTest`
+- `PowerHeartbeatTest` and `SimulatedLedTest` in `tests/unit/test_Lab12Offline.py` (Lab Module 12)
+
+### Integration Tests Executed
+
+>[!NOTE]
+> TA's will execute most of your integration tests using their own environment, with
+> some exceptions (such as your cloud connectivity tests). In such cases, they'll review
+> your code to ensure it's correct. As for the tests you execute, you only need to list each
+> test case below (e.g. SensorSimAdapterManagerTest, DeviceDataManagerTest, etc.)
+
+Lab Module 12 tests:
+
+- Uninterrupted cloud run, December 17, 2026, 64 min 2 s (6:18:17–7:22:19 p.m. ET), CDA and GDA over MQTT with TLS. Ubidots stored 54 points each for power, temperature, humidity, CPU and memory. The CDA reported 27 local HVAC responses (14 ON, 13 OFF), 14 gateway-triggered humidifier responses (7 ON, 7 OFF) and 7 complete cloud-triggered LED ON/OFF cycles. Details: [README-PROJECT-FINAL.md](README-PROJECT-FINAL.md).
+- Two-device routing check: each simulated CDA received its own commands, and the gateway consumed acknowledgments from both.
+- `MqttClientConnectorTest.testDeviceSpecificActuatorCmd`, run against a local Mosquitto broker in verbose mode on December 18, 2026 (also run in CI). A command published on `PIOT/cda002/ActuatorCmd` was not delivered to the CDA, a command on `PIOT/constraineddevice001/ActuatorCmd` was, and publishing was refused when the device ID contained `+`.
+
+Regression tests, run against a local Mosquitto broker in verbose mode on December 18, 2026 (also run in CI). The broker log showed the CDA publishing only to `PIOT/constraineddevice001/...` topics and subscribing to `PIOT/constraineddevice001/ActuatorCmd`:
+
+- `MqttClientConnectorTest`
+- `MqttClientControlPacketTest`
+- `DeviceDataManagerWithMqttClientOnlyTest`
+- Lab Module 04 emulator tests, run in CI (headless Sense-Emu on Linux): `SenseHatEmulatorQuickTest`, `HumidityEmulatorTaskTest`, `PressureEmulatorTaskTest`, `TemperatureEmulatorTaskTest`, `HumidifierEmulatorTaskTest`, `HvacEmulatorTaskTest`, `LedDisplayEmulatorTaskTest`, `SensorEmulatorManagerTest`, `ActuatorEmulatorManagerTest`
+
+EOF.

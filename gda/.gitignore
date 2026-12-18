@@ -1,0 +1,8 @@
+/bin/
+/target/
+**/cert
+**/cred
+**/.DS_Store
+
+# Written by Californium into the working directory when the CoAP server starts.
+Californium*.properties
