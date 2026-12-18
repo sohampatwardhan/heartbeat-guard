@@ -44,6 +44,14 @@ flowchart LR
     BRK -->|"MQTT over TLS: LED value"| GDA
 ```
 
+**Ubidots dashboard for the December 17 run (18:18 to 19:23)**
+
+![Ubidots dashboard: temperature and humidity line chart, and simulated power plotted against the cloud LED command](evidence/ubidots-dashboard.png)
+
+**Ubidots Event Log: the power event setting the LED command to 1 and back to 0**
+
+![Ubidots Event Log filtered to TELE 6530 Lab 12 on 2026-12-17, showing alternating Value 1.0 and Value 0 entries](evidence/ubidots-event-logs.png)
+
 ### Code Documentation (only applies if you wrote CSF-specific code, otherwise, ignore)
 
 #### Code Repository and Branch
