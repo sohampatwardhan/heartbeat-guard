@@ -328,13 +328,15 @@ public class MqttClientConnectorTest
 				ActuatorData command = new ActuatorData();
 				command.setName(ConfigConst.HUMIDIFIER_ACTUATOR_NAME);
 				command.setCommand(ConfigConst.ON_COMMAND);
+				command.setLocationID(data.getLocationID());
 				
 				String json = DataUtil.getInstance().actuatorDataToJson(command);
 				
 				// QoS 1 waits for PUBACK. On the callback thread that wait never ends.
+				// Lab 12: send the command to the device that sent the reading.
 				boolean sent =
 					mqttClient.publishMessage(
-						ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE, json, 1);
+						ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE, data.getLocationID(), json, 1);
 				
 				if (sent) {
 					published.countDown();
@@ -363,13 +365,17 @@ public class MqttClientConnectorTest
 		publisher.setClientID("GDAMqttDeadlockPub001");
 		assertTrue(publisher.connectClient());
 		
+		// Lab 12: the GDA drops a reading whose locationID doesn't match the
+		// device ID in its topic, so send it on that device's own topic.
 		SensorData reading = new SensorData();
 		reading.setName("Humidity");
 		reading.setValue(20.0f);
+		reading.setLocationID("constraineddevice001");
 		
 		assertTrue(
 			publisher.publishMessage(
 				ResourceNameEnum.CDA_SENSOR_MSG_RESOURCE,
+				reading.getLocationID(),
 				DataUtil.getInstance().sensorDataToJson(reading),
 				0));
 		

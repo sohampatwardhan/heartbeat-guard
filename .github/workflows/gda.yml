@@ -38,10 +38,12 @@ jobs:
 
       # Every unit test class under programmingtheiot.unit runs (Lab 05 implemented the
       # last pending ones). To skip one for a later lab, add ',!ClassNameTest' to -Dtest.
+      # The Lab 12 offline tests sit beside the package-private classes they test
+      # (programmingtheiot.gda.*), so they're listed separately.
       # Integration tests aren't run here – most need the CDA, a broker or a 60 s wait;
       # the MQTT ones run in the mqtt-tests job below.
       - name: Run unit tests
-        run: mvn -B -ntp test -Dtest="programmingtheiot.unit.**.*Test"
+        run: mvn -B -ntp test -Dtest="programmingtheiot.unit.**.*Test,programmingtheiot.gda.**.Lab12*Test"
 
       - name: Upload test reports
         if: always()
