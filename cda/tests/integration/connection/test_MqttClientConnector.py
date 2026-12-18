@@ -129,6 +129,50 @@ class MqttClientConnectorTest(unittest.TestCase):
 
 		self.assertTrue(self.mcc.disconnectClient())
 		
+	def testDeviceSpecificActuatorCmd(self):
+		"""
+		Lab Module 12 (PIOT-CDA-12-001): checks that the connector only receives
+		commands for its own device. A command on another device's topic
+		(PIOT/cda002/ActuatorCmd) must be ignored, a command on this device's
+		topic (PIOT/<deviceLocationID>/ActuatorCmd) must arrive, and publishing
+		must be refused when the device ID contains the '+' wildcard. Needs a
+		broker on localhost:1883 with TLS left off.
+		"""
+		qos = 1
+		otherDeviceTopic = 'PIOT/cda002/ActuatorCmd'
+
+		listener = RecordingDataMessageListener()
+		self.mcc.setDataMessageListener(listener)
+
+		self.assertTrue(self.mcc.connectClient())
+		sleep(5)
+
+		# 1. A command for another device. publishMessage() always uses this
+		# device's ID, so publish to the other topic with the Paho client directly,
+		# the way the GDA would for a second CDA.
+		otherCmd = ActuatorData()
+		otherCmd.setLocationID('cda002')
+		self.mcc.mqttClient.publish(topic = otherDeviceTopic, payload = DataUtil().actuatorDataToJson(otherCmd), qos = qos)
+
+		self.assertFalse(listener.actuatorCmdEvent.wait(timeout = 5), "Received a command meant for another device.")
+
+		# 2. A command for this device, on PIOT/<deviceLocationID>/ActuatorCmd.
+		ownCmd = ActuatorData()
+		ownCmd.setLocationID(self.mcc.deviceLocationID)
+		self.assertTrue(self.mcc.publishMessage(resource = ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE, msg = DataUtil().actuatorDataToJson(ownCmd), qos = qos))
+
+		self.assertTrue(listener.actuatorCmdEvent.wait(timeout = 10), "This device's command was not received.")
+
+		# 3. A device ID with a wildcard can't name a single topic, so publishing is refused.
+		deviceID = self.mcc.deviceLocationID
+		try:
+			self.mcc.deviceLocationID = 'cda+'
+			self.assertFalse(self.mcc.publishMessage(resource = ResourceNameEnum.CDA_ACTUATOR_CMD_RESOURCE, msg = "{}", qos = qos))
+		finally:
+			self.mcc.deviceLocationID = deviceID
+
+		self.assertTrue(self.mcc.disconnectClient())
+
 	@unittest.skip("Ignore for now.")
 	def testActuatorCmdPubSub(self):
 		qos = 0
