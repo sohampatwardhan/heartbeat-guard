@@ -16,22 +16,18 @@ In my undergraduate home-energy project, the dashboard and automation depended o
 
 ### System diagram
 
-```text
-Python Constrained Device Application (CDA)
-  Simulated sensors, device performance, local HVAC rule
-  Simulated heating/cooling, humidifier and LED
-       |  MQTT over TLS via Mosquitto: readings and responses
-       v
-Java Gateway Device Application (GDA)  --->  Persistent local files
-  Per-device freshness checks, humidity rule    Latest readings,
-  and device-specific command routing           performance and health
-       |  HTTPS: telemetry
-       v
-Ubidots STEM
-  Time-series dashboard and power-threshold event
-       |  MQTT over TLS: LED command
-       v
-Java GDA  ---- MQTT over TLS via Mosquitto ---->  Named Python CDA
+```mermaid
+flowchart TB
+    CDA["Python Constrained Device Application (CDA)<br/>Simulated sensors, device performance, local HVAC rule<br/>Simulated heating/cooling, humidifier and LED"]
+    GDA["Java Gateway Device Application (GDA)<br/>Per-device freshness checks, humidity rule<br/>and device-specific command routing"]
+    FILES[("Persistent local files<br/>Latest readings,<br/>performance and health")]
+    UBI["Ubidots STEM<br/>Time-series dashboard and power-threshold event"]
+
+    CDA -->|"MQTT over TLS via Mosquitto: readings and responses"| GDA
+    GDA --> FILES
+    GDA -->|"HTTPS: telemetry"| UBI
+    UBI -->|"MQTT over TLS: LED command"| GDA
+    GDA -->|"MQTT over TLS via Mosquitto: command to the named CDA"| CDA
 ```
 
 The Message Queuing Telemetry Transport (MQTT) broker carried readings and commands over Transport Layer Security (TLS). The gateway subscribed across device IDs and sent commands to an individual device topic. The gateway used Hypertext Transfer Protocol Secure (HTTPS) to publish readings to Ubidots and a separate MQTT over TLS connection for commands from Ubidots. The gateway saved its latest readings and health snapshots to local files. These files are not a complete event history, and the freshness checker does not recover its in-memory sequence state after a gateway restart.
