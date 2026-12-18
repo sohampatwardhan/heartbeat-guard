@@ -21,6 +21,7 @@ import org.junit.Test;
 
 import programmingtheiot.common.ConfigConst;
 import programmingtheiot.common.ConfigUtil;
+import programmingtheiot.common.DefaultDataMessageListener;
 import programmingtheiot.common.IDataMessageListener;
 import programmingtheiot.common.ResourceNameEnum;
 import programmingtheiot.data.ActuatorData;
@@ -290,6 +291,61 @@ public class MqttClientConnectorTest
 		} catch (Exception e) {
 			// ignore
 		}
+	}
+	
+	/**
+	 * Lab Module 12 (PIOT-GDA-12-001): a CDA publishes its actuator response on
+	 * its own topic, PIOT/constraineddevice001/ActuatorResponse. The GDA's
+	 * wildcard subscription (PIOT/+/ActuatorResponse) must receive it, and
+	 * publishing with '+' as the device ID must be refused. Needs a broker on
+	 * the configured MQTT port, without TLS.
+	 *
+	 * @throws Exception If the wait is interrupted.
+	 */
+	@Test
+	public void testDeviceSpecificActuatorResponse() throws Exception
+	{
+		final String deviceID = "constraineddevice001";
+		final CountDownLatch received = new CountDownLatch(1);
+		
+		// count the response when it reaches the listener from the wildcard subscription
+		this.mqttClient.setDataMessageListener(new DefaultDataMessageListener()
+		{
+			@Override
+			public boolean handleActuatorCommandResponse(ResourceNameEnum resourceName, ActuatorData data)
+			{
+				if (deviceID.equals(data.getLocationID())) {
+					received.countDown();
+				}
+				
+				return true;
+			}
+		});
+		
+		assertTrue(this.mqttClient.connectClient());
+		
+		// a second client stands in for the CDA
+		MqttClientConnector cda = new MqttClientConnector((String) null, false);
+		cda.setClientID("GDAMqttDeviceResponsePub001");
+		assertTrue(cda.connectClient());
+		
+		ActuatorData response = new ActuatorData();
+		response.setLocationID(deviceID);
+		response.setAsResponse();
+		
+		String json = DataUtil.getInstance().actuatorDataToJson(response);
+		
+		assertTrue(cda.publishMessage(ResourceNameEnum.CDA_ACTUATOR_RESPONSE_RESOURCE, deviceID, json, 1));
+		
+		assertTrue(
+			"The wildcard subscription did not receive the device-specific response.",
+			received.await(10, TimeUnit.SECONDS));
+		
+		// MQTT doesn't allow wildcards in a publish topic
+		assertFalse(cda.publishMessage(ResourceNameEnum.CDA_ACTUATOR_RESPONSE_RESOURCE, "+", json, 1));
+		
+		assertTrue(cda.disconnectClient());
+		assertTrue(this.mqttClient.disconnectClient());
 	}
 	
 	/**
