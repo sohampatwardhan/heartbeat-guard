@@ -58,7 +58,7 @@ The Message Queuing Telemetry Transport (MQTT) broker carried readings and comma
 
 ### Verification
 
-Seven new targeted tests passed (3 Python and 4 Java). In a separate two-device integration check, each simulated CDA received its own commands and the gateway consumed acknowledgments from both. These targeted checks and the cloud run did not establish that the full course regression suite passed.
+Seven new targeted tests passed (3 Python and 4 Java). Three MQTT routing tests also passed (1 Python and 2 Java), against a local broker and in CI. The CDA ignored a command sent to another device's topic and received one sent to its own. The gateway received a response on a device's own topic and ignored a response whose payload named a different device from its topic. In a separate two-device integration check, each simulated CDA received its own commands and the gateway consumed acknowledgments from both. These targeted checks and the cloud run did not establish that the full course regression suite passed.
 
 The uninterrupted Dec. 17 run lasted 64 min 2 s (6:18:17–7:22:19 p.m. ET). Ubidots stored the following counts during that window. Coverage is the time between the first and last stored readings, rounded to the nearest second.
 
