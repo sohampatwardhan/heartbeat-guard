@@ -256,16 +256,26 @@ jobs:
           check "Received PINGREQ from $c$"
           check "Sending PINGRESP to $c$"
           check "Received DISCONNECT from $c$"
-          # pub/sub round trip on the management status topic (test_MqttClientConnector)
+          # pub/sub round trip on the management status topic (test_MqttClientConnector).
+          # Lab 12: topics use the device ID (deviceLocationID), not the client ID.
+          d=constraineddevice001
           c=CDAMqttClientConnectorTest001
           check "Received SUBSCRIBE from $c$"
-          check "Received PUBLISH from $c .*PIOT/ConstrainedDevice/MgmtStatusMsg"
-          check "Sending PUBLISH to $c .*PIOT/ConstrainedDevice/MgmtStatusMsg"
+          check "Received PUBLISH from $c .*PIOT/$d/MgmtStatusMsg"
+          check "Sending PUBLISH to $c .*PIOT/$d/MgmtStatusMsg"
           check "Received UNSUBSCRIBE from $c$"
           # DeviceDataManager's client (deviceLocationID) receives the test's actuator command
           check "Received SUBSCRIBE from constraineddevice001$"
-          check "Received PUBLISH from CDADeviceDataManagerMqttOnlyTest001 .*PIOT/ConstrainedDevice/ActuatorCmd"
-          check "Sending PUBLISH to constraineddevice001 .*PIOT/ConstrainedDevice/ActuatorCmd"
+          check "Received PUBLISH from CDADeviceDataManagerMqttOnlyTest001 .*PIOT/$d/ActuatorCmd"
+          check "Sending PUBLISH to $d .*PIOT/$d/ActuatorCmd"
+          # Lab 12 (PIOT-CDA-12-001): the CDA subscribes to its own command topic and
+          # never publishes to the old shared PIOT/ConstrainedDevice/... topics
+          check "PIOT/$d/ActuatorCmd \\(QoS"
+          if grep -qE "Received PUBLISH from .*'PIOT/ConstrainedDevice/" mosquitto.log; then
+            status=1; echo "::error::a client published to a shared PIOT/ConstrainedDevice/... topic"
+          else
+            echo "not found (as expected): PUBLISH to PIOT/ConstrainedDevice/..."
+          fi
           check "Received UNSUBSCRIBE from constraineddevice001$"
           exit $status
 
