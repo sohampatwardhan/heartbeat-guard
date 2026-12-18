@@ -12,9 +12,10 @@ This is a monorepo. It will hold the CDA (Python) and GDA (Java) implementations
 
 | Path | What it holds |
 | --- | --- |
-| `cda/` (planned) | CDA, the Python constrained device application |
-| `gda/` (planned) | GDA, the Java gateway device application |
+| `cda/` | CDA, the Python constrained device application |
+| `gda/` | GDA, the Java gateway device application |
 | `attack/` (planned) | Demo-only attack script (replay, drop, block) |
+| `docs/labmodule12/` | Lab Module 12 proposal, final write-up, requirement checklists and demo evidence |
 | `slides/` | All the decks: Beamer sources (`<deck>.tex`) and PowerPoint builders (`pptx/<deck>.js`), plus `diagrams/` (Mermaid sources with PDF and PNG renders). Today that is the proposal review. The final presentation goes here too. |
 | `design-system.lock`, `scripts/` | Pinned version of the shared design system and the script that fetches it |
 | `.github/workflows/` | CI, one workflow per component, each limited to its own folder |

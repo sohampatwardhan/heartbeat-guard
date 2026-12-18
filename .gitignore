@@ -16,3 +16,8 @@ target/
 .design-system
 node_modules/
 ~$*
+
+# Never publish credentials or private keys (public repo)
+cred/
+cert/
+*.key

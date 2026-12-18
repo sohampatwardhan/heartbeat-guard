@@ -12,12 +12,13 @@ Instructions for AI coding agents working in this repository.
 - A demo-only attack script replays, drops or blocks messages to show the checks working.
 - Stretch goal: a hash chain over the heartbeats (Proof of Aliveness).
 
-Deadlines: final project and presentation due **December 18, 2026**. The proposal lives in the course docs repo (`book-exercise-docs`, `labmodule12/README-PROJECT-PROPOSAL.md`).
+Deadlines: final project and presentation due **December 18, 2026**. The proposal and final write-up live in `docs/labmodule12/` (`README-PROJECT-PROPOSAL.md`, `README-PROJECT-FINAL.md`), imported with their history from the course docs repo `book-exercise-docs`.
 
 ## Monorepo rules
 
 - The repo is meant to hold everything: the CDA (Python), the GDA (Java), the attack script, docs and slides. Each component lives in its own top-level folder (`cda/`, `gda/`, `attack/`, `slides/`) with its own README and its own build.
-- Today only `slides/` exists. The CDA and GDA still live in the course repos `cda-python-components` and `gda-java-components`. Do not copy or import them here unless the author asks. When they do move in, decide first how (a snapshot or `git subtree` to keep history) and what stays out (credentials, private course material).
+- `cda/`, `gda/`, `docs/labmodule12/` and `slides/` exist; `attack/` does not yet. The CDA and GDA were imported for Lab Module 12 from the `labmodule12-implementation` branches of `cda-python-components` and `gda-java-components`, with their full history rewritten under `cda/` and `gda/`. Make new CDA and GDA changes here, not in the course forks.
+- What stays out: credentials (`cred/`, `cert/`, private keys, `.props` files with real hosts or tokens), raw run logs, PID files and other local run output, and private course material. This is a public portfolio.
 - One CI workflow per component, with `paths:` filters so it only runs for its own folder, like `.github/workflows/slides.yml`.
 - Shared things go at the root: `design-system.lock`, `scripts/`, `LICENSE`, this file.
 
@@ -26,8 +27,10 @@ Deadlines: final project and presentation due **December 18, 2026**. The proposa
 - `slides/` all the decks. One Beamer file per deck (`slides/<deck>.tex`, today `proposal-review.tex`; the final presentation gets its own) and, when a PowerPoint version is wanted, `slides/pptx/<deck>.js` that builds `slides/<deck>.pptx`. Keep the two versions of a deck in step. `slides/diagrams/` holds Mermaid sources with PDF (Beamer) and PNG (PowerPoint) renders; regenerate both with `make diagrams`.
 - The design system (colors, fonts, Beamer style, Mermaid theme, PowerPoint template) lives in the `sohampatwardhan` repo under `design-system/` and is shared across projects. It is fetched at build time at the commit in `design-system.lock` (`make design-system`, or `bash scripts/fetch-design-system.sh`) into `slides/.design-system/`, which is git-ignored. Never copy design-system files into this repo. To change colors or fonts, change the design system, then bump the pin.
 - `.github/workflows/slides.yml` CI: builds every Beamer deck with xelatex and every PowerPoint deck with Node, path-filtered to `slides/`
+- `.github/workflows/cda.yml` and `gda.yml` CI: the course unit, emulator and MQTT test jobs, run inside `cda/` or `gda/` and path-filtered to their folder
 - `.claude/skills/` repo skills: `build-slides`, `render-diagrams`
-- The CDA and GDA code currently live in the sibling repos `cda-python-components` and `gda-java-components`. Do not change those from here unless asked.
+- `cda/` the Python CDA and `gda/` the Java GDA, each with its own README, AGENTS.md and LICENSE (MIT, Andrew D. King, kept as required). `gda/demo/node-red/` holds the FlowFuse dashboard export.
+- `docs/labmodule12/` the proposal, final write-up, CDA/GDA/CSF requirement checklists and `evidence/`
 
 ## Working rules
 
