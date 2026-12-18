@@ -69,6 +69,11 @@ class DeviceDataManagerWithMqttClientOnlyTest(unittest.TestCase):
 		mqttClient = MqttClientConnector(clientID = 'CDADeviceDataManagerMqttOnlyTest001')
 		mqttClient.connectClient()
 		
+		# the DeviceDataManager's client connects in the background and only
+		# subscribes to its ActuatorCmd topic once connected; wait so the
+		# command below isn't published before that subscription exists
+		sleep(5)
+		
 		ad = ActuatorData()
 		ad.setCommand(1)
 		
