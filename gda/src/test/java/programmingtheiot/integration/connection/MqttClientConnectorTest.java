@@ -13,6 +13,7 @@ import static org.junit.Assert.*;
 
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Logger;
 
 import org.junit.After;
@@ -343,11 +344,78 @@ public class MqttClientConnectorTest
 		
 		// MQTT doesn't allow wildcards in a publish topic
 		assertFalse(cda.publishMessage(ResourceNameEnum.CDA_ACTUATOR_RESPONSE_RESOURCE, "+", json, 1));
-		
+
 		assertTrue(cda.disconnectClient());
 		assertTrue(this.mqttClient.disconnectClient());
 	}
-	
+
+	/**
+	 * Lab Module 12 (PIOT-GDA-12-001): a response whose payload names a
+	 * different device than its topic must be ignored, so one device can't
+	 * answer for another. Both responses go to the same topic from the same
+	 * client, so they arrive in order: once the matching one reaches the
+	 * listener, the mismatched one has already been checked. Needs a broker on
+	 * the configured MQTT port, without TLS.
+	 *
+	 * @throws Exception If the wait is interrupted.
+	 */
+	@Test
+	public void testMismatchedResponseLocationIsIgnored() throws Exception
+	{
+		final String topicDeviceID = "mismatchdevice001";
+		final String payloadDeviceID = "mismatchdevice002";
+		final CountDownLatch matched = new CountDownLatch(1);
+		final AtomicBoolean mismatchDelivered = new AtomicBoolean(false);
+
+		this.mqttClient.setDataMessageListener(new DefaultDataMessageListener()
+		{
+			@Override
+			public boolean handleActuatorCommandResponse(ResourceNameEnum resourceName, ActuatorData data)
+			{
+				if (payloadDeviceID.equals(data.getLocationID())) {
+					mismatchDelivered.set(true);
+				} else if (topicDeviceID.equals(data.getLocationID())) {
+					matched.countDown();
+				}
+
+				return true;
+			}
+		});
+
+		assertTrue(this.mqttClient.connectClient());
+
+		// a second client stands in for the CDA
+		MqttClientConnector cda = new MqttClientConnector((String) null, false);
+		cda.setClientID("GDAMqttMismatchPub001");
+		assertTrue(cda.connectClient());
+
+		// 1. the topic names mismatchdevice001, but the payload says mismatchdevice002
+		ActuatorData mismatched = new ActuatorData();
+		mismatched.setLocationID(payloadDeviceID);
+		mismatched.setAsResponse();
+
+		assertTrue(cda.publishMessage(ResourceNameEnum.CDA_ACTUATOR_RESPONSE_RESOURCE,
+			topicDeviceID, DataUtil.getInstance().actuatorDataToJson(mismatched), 1));
+
+		// 2. topic and payload agree
+		ActuatorData matching = new ActuatorData();
+		matching.setLocationID(topicDeviceID);
+		matching.setAsResponse();
+
+		assertTrue(cda.publishMessage(ResourceNameEnum.CDA_ACTUATOR_RESPONSE_RESOURCE,
+			topicDeviceID, DataUtil.getInstance().actuatorDataToJson(matching), 1));
+
+		assertTrue(
+			"The matching response did not reach the listener.",
+			matched.await(10, TimeUnit.SECONDS));
+		assertFalse(
+			"A response whose payload names another device reached the listener.",
+			mismatchDelivered.get());
+
+		assertTrue(cda.disconnectClient());
+		assertTrue(this.mqttClient.disconnectClient());
+	}
+
 	/**
 	 * A sensor message that causes the listener to publish must finish.
 	 * With the synchronous client, doing that publish on Paho's callback
