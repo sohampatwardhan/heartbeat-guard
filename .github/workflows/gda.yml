@@ -1,11 +1,24 @@
 name: GDA CI
 
+# Monorepo: only run when the GDA or this workflow changes.
 on:
   push:
-    branches: [default, 'labmodule*']
+    branches: [main]
+    paths:
+      - "gda/**"
+      - ".github/workflows/gda.yml"
   pull_request:
-    branches: [default]
+    paths:
+      - "gda/**"
+      - ".github/workflows/gda.yml"
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: gda
 
 jobs:
   unit-tests:
@@ -18,6 +31,7 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+          cache-dependency-path: gda/pom.xml
 
       - name: Compile
         run: mvn -B -ntp test-compile
@@ -34,7 +48,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: surefire-reports
-          path: target/surefire-reports/
+          path: gda/target/surefire-reports/
           if-no-files-found: ignore
 
   # Lab Module 07: runs the MQTT integration tests against a local Mosquitto broker.
@@ -51,6 +65,7 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+          cache-dependency-path: gda/pom.xml
 
       - name: Install Mosquitto
         timeout-minutes: 5
@@ -133,5 +148,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: mqtt-surefire-reports
-          path: target/surefire-reports/
+          path: gda/target/surefire-reports/
           if-no-files-found: ignore

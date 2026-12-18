@@ -1,18 +1,31 @@
 name: CDA CI
 
+# Monorepo: only run when the CDA or this workflow changes.
 on:
   push:
-    branches: [default, 'labmodule*']
+    branches: [main]
+    paths:
+      - "cda/**"
+      - ".github/workflows/cda.yml"
   pull_request:
-    branches: [default]
+    paths:
+      - "cda/**"
+      - ".github/workflows/cda.yml"
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: cda
 
 jobs:
   unit-tests:
     runs-on: ubuntu-latest
     env:
       # Same import roots as .vscode/settings.json.
-      PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/tests
+      PYTHONPATH: ${{ github.workspace }}/cda:${{ github.workspace }}/cda/tests
       # Unit test modules for components not yet implemented (later lab modules).
       # Remove an entry once its lab is done so the test starts gating merges.
       PENDING_TESTS: >-
@@ -24,6 +37,7 @@ jobs:
         with:
           python-version: '3.14'
           cache: pip
+          cache-dependency-path: cda/requirements.txt
 
       - name: Install dependencies
         run: pip install -r requirements.txt
@@ -51,7 +65,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/tests
+      PYTHONPATH: ${{ github.workspace }}/cda:${{ github.workspace }}/cda/tests
       DISPLAY: ':99'
       EMULATOR_TESTS: >-
         tests.integration.emulated.test_SenseHatEmulatorQuick
@@ -70,6 +84,7 @@ jobs:
         with:
           python-version: '3.14'
           cache: pip
+          cache-dependency-path: cda/requirements.txt
 
       # GTK 3 + GObject introspection for the Sense-Emu GUI, and headers to build PyGObject / pycairo.
       - name: Install system packages
@@ -153,7 +168,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/tests
+      PYTHONPATH: ${{ github.workspace }}/cda:${{ github.workspace }}/cda/tests
       MQTT_TESTS: >-
         tests.integration.connection.test_MqttClientConnector
         tests.integration.connection.test_MqttClientControlPacket
@@ -169,6 +184,7 @@ jobs:
         with:
           python-version: '3.14'
           cache: pip
+          cache-dependency-path: cda/requirements.txt
 
       - name: Install Mosquitto
         timeout-minutes: 5
