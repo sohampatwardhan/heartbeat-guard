@@ -1,0 +1,258 @@
+name: CDA CI
+
+on:
+  push:
+    branches: [default, 'labmodule*']
+  pull_request:
+    branches: [default]
+  workflow_dispatch:
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    env:
+      # Same import roots as .vscode/settings.json.
+      PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/tests
+      # Unit test modules for components not yet implemented (later lab modules).
+      # Remove an entry once its lab is done so the test starts gating merges.
+      PENDING_TESTS: >-
+        tests.unit.data.test_DataIntegration
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      # Each module runs in its own process: ConfigUtilCustom swaps the
+      # ConfigUtil singleton's config, which breaks other tests sharing a process.
+      - name: Run unit tests
+        run: |
+          status=0
+          for f in $(find tests/unit -name 'test_*.py' | sort); do
+            module=$(echo "${f%.py}" | tr / .)
+            if [[ " $PENDING_TESTS " == *" $module "* ]]; then
+              echo "::notice::Skipping $module (pending lab module)"
+              continue
+            fi
+            echo "::group::$module"
+            python -m unittest -v "$module" || { status=1; echo "::error::$module failed"; }
+            echo "::endgroup::"
+          done
+          exit $status
+
+  # Lab Module 04: runs the SenseHAT emulator integration tests against a
+  # headless Sense-Emu GUI on a virtual X display (Xvfb).
+  emulator-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/tests
+      DISPLAY: ':99'
+      EMULATOR_TESTS: >-
+        tests.integration.emulated.test_SenseHatEmulatorQuick
+        tests.integration.emulated.test_HumidityEmulatorTask
+        tests.integration.emulated.test_PressureEmulatorTask
+        tests.integration.emulated.test_TemperatureEmulatorTask
+        tests.integration.emulated.test_HumidifierEmulatorTask
+        tests.integration.emulated.test_HvacEmulatorTask
+        tests.integration.emulated.test_LedDisplayEmulatorTask
+        tests.integration.emulated.test_SensorEmulatorManager
+        tests.integration.emulated.test_ActuatorEmulatorManager
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          cache: pip
+
+      # GTK 3 + GObject introspection for the Sense-Emu GUI, and headers to build PyGObject / pycairo.
+      - name: Install system packages
+        timeout-minutes: 5
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            xvfb pkg-config libcairo2-dev libgirepository-2.0-dev gir1.2-gtk-3.0
+
+      # pisense 0.2 still imports pkg_resources, which setuptools 81 removed.
+      - name: Install dependencies
+        timeout-minutes: 8
+        run: pip install -r requirements.txt pycairo pygobject 'setuptools<81'
+
+      # PIOT-CFG-04-001 patches for current numpy (tostring removed) and Pillow (textsize removed).
+      - name: Patch sense-emu and pisense
+        run: |
+          python - <<'PY'
+          import sysconfig
+          from pathlib import Path
+
+          site = Path(sysconfig.get_paths()['purelib'])
+          patches = [
+              (site / 'sense_emu' / 'gui.py',
+               'rgb_array.tostring()', 'rgb_array.tobytes()'),
+              (site / 'pisense' / 'anim.py',
+               'width, height = draw.textsize(text, f, spacing=1)',
+               'left, top, width, height = draw.textbbox((0, 0), text, f, spacing=1)'),
+          ]
+          for path, old, new in patches:
+              src = path.read_text()
+              assert src.count(old) == 1, f'{path}: patch target not found'
+              path.write_text(src.replace(old, new))
+              print(f'patched {path}')
+          PY
+
+      # Background processes are detached with their output redirected, so they don't hold
+      # the step's output pipe open (which would keep the step running indefinitely).
+      - name: Start Sense-Emu GUI on a virtual display
+        timeout-minutes: 2
+        run: |
+          setsid nohup Xvfb "$DISPLAY" -screen 0 1280x1024x24 > xvfb.log 2>&1 < /dev/null &
+          sleep 2
+          setsid nohup sense_emu_gui > sense_emu_gui.log 2>&1 < /dev/null &
+          # sense-emu shares its state via files in /dev/shm (Linux), falling back to /tmp.
+          shm=/dev/shm; [ -d "$shm" ] || shm=/tmp
+          for i in $(seq 1 30); do
+            [ -e "$shm/rpi-sense-emu-screen" ] && [ -e "$shm/rpi-sense-emu-humidity" ] && break
+            sleep 1
+          done
+          ls -l "$shm"/rpi-sense-emu-* || { cat sense_emu_gui.log; exit 1; }
+
+      # Only on the runner: the committed config keeps the simulators as the default.
+      - name: Enable the emulator in PiotConfig.props
+        run: |
+          sed -i 's/^enableEmulator *= *False/enableEmulator   = True/' config/PiotConfig.props
+          grep -n '^enableEmulator' config/PiotConfig.props
+
+      - name: Run emulator integration tests
+        timeout-minutes: 12
+        run: |
+          status=0
+          for module in $EMULATOR_TESTS; do
+            echo "::group::$module"
+            timeout 300 python -m unittest -v "$module" || { status=1; echo "::error::$module failed (exit $?)"; }
+            echo "::endgroup::"
+          done
+          exit $status
+
+      - name: Sense-Emu GUI and Xvfb logs
+        if: always()
+        run: |
+          cat sense_emu_gui.log || true
+          cat xvfb.log || true
+
+  # Lab Module 06: runs the MQTT integration tests against a local Mosquitto broker.
+  # Most of these tests have no assertions, and errors in paho-mqtt callbacks happen
+  # on its network thread without failing the test, so the job also checks the test
+  # output for tracebacks and the broker's verbose log for the expected packets.
+  mqtt-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/tests
+      MQTT_TESTS: >-
+        tests.integration.connection.test_MqttClientConnector
+        tests.integration.connection.test_MqttClientControlPacket
+        tests.integration.app.test_DeviceDataManagerWithMqttClientOnly
+      # test_MqttClientConnector methods that must run (not be skipped)
+      REQUIRED_TESTS: >-
+        testConnectAndDisconnect
+        testConnectAndCDAManagementStatusPubSub
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          cache: pip
+
+      - name: Install Mosquitto
+        timeout-minutes: 5
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mosquitto
+          # stop the packaged service so the broker below can log verbosely on port 1883
+          sudo systemctl stop mosquitto || true
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Start Mosquitto
+        timeout-minutes: 1
+        run: |
+          setsid nohup mosquitto -v > mosquitto.log 2>&1 < /dev/null &
+          for i in $(seq 1 15); do
+            grep -q 'running' mosquitto.log && break
+            sleep 1
+          done
+          cat mosquitto.log
+
+      - name: Run MQTT integration tests
+        timeout-minutes: 10
+        run: |
+          status=0
+          for module in $MQTT_TESTS; do
+            echo "::group::$module"
+            timeout 300 python -m unittest -v "$module" 2>&1 | tee "$module.log"
+            [ "${PIPESTATUS[0]}" -eq 0 ] || { status=1; echo "::error::$module failed"; }
+            echo "::endgroup::"
+            if grep -qE 'Traceback|Exception in thread' "$module.log"; then
+              status=1; echo "::error::$module logged an exception"
+            fi
+          done
+          for t in $REQUIRED_TESTS; do
+            if grep -qE "^$t .*(skipped|FAIL|ERROR)" tests.integration.connection.test_MqttClientConnector.log; then
+              status=1; echo "::error::$t was skipped or failed"
+            fi
+          done
+          exit $status
+
+      # mosquitto -v logs each packet as 'Received <TYPE> from <client>' or
+      # 'Sending <TYPE> to <client>' (CONNECT as 'New client connected ... as <client>')
+      - name: Check broker log for the expected MQTT packets
+        run: |
+          status=0
+          check() {
+            if grep -qE "$1" mosquitto.log; then
+              echo "found: $1"
+            else
+              status=1; echo "::error::not in broker log: $1"
+            fi
+          }
+          # all 14 MQTT 3.1.1 control packet types (test_MqttClientControlPacket)
+          c=CDAMqttControlPacketTest001
+          check "New client connected .* as $c "
+          check "Sending CONNACK to $c "
+          check "Received SUBSCRIBE from $c$"
+          check "Sending SUBACK to $c$"
+          check "Received PUBLISH from $c .*q1"
+          check "Sending PUBACK to $c "
+          check "Received PUBLISH from $c .*q2"
+          check "Sending PUBREC to $c "
+          check "Received PUBREL from $c "
+          check "Sending PUBCOMP to $c "
+          check "Received UNSUBSCRIBE from $c$"
+          check "Sending UNSUBACK to $c$"
+          check "Received PINGREQ from $c$"
+          check "Sending PINGRESP to $c$"
+          check "Received DISCONNECT from $c$"
+          # pub/sub round trip on the management status topic (test_MqttClientConnector)
+          c=CDAMqttClientConnectorTest001
+          check "Received SUBSCRIBE from $c$"
+          check "Received PUBLISH from $c .*PIOT/ConstrainedDevice/MgmtStatusMsg"
+          check "Sending PUBLISH to $c .*PIOT/ConstrainedDevice/MgmtStatusMsg"
+          check "Received UNSUBSCRIBE from $c$"
+          # DeviceDataManager's client (deviceLocationID) receives the test's actuator command
+          check "Received SUBSCRIBE from constraineddevice001$"
+          check "Received PUBLISH from CDADeviceDataManagerMqttOnlyTest001 .*PIOT/ConstrainedDevice/ActuatorCmd"
+          check "Sending PUBLISH to constraineddevice001 .*PIOT/ConstrainedDevice/ActuatorCmd"
+          check "Received UNSUBSCRIBE from constraineddevice001$"
+          exit $status
+
+      - name: Mosquitto log
+        if: always()
+        run: cat mosquitto.log || true
