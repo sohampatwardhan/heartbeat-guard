@@ -25,7 +25,7 @@ Include a simple box diagram that represents your cloud services functionality. 
 >[!NOTE]
 > Be sure to include the branch (e.g. https://github.com/programming-the-iot/python-components/tree/alpha001).
 
-URL: 
+URL: Not applicable: no CSF-specific code (Ubidots configuration only)
 
 #### UML Design Diagram(s)
 
@@ -42,9 +42,7 @@ URL:
 > (e.g. ConfigUtilTest, DataUtilTest, etc). Be sure to include all previous tests, too,
 > since you need to ensure you haven't introduced regressions.
 
-- 
-- 
-- 
+- Not applicable: no CSF-specific code. The cloud side is configured in Ubidots; the gateway code that sends to it and receives from it is covered in the GDA README.
 
 #### Integration Tests Executed
 
@@ -54,8 +52,6 @@ URL:
 > your code to ensure it's correct. As for the tests you execute, you only need to list each
 > test case below (e.g. SensorSimAdapterManagerTest, DeviceDataManagerTest, etc.)
 
-- 
-- 
-- 
+- Uninterrupted cloud run, December 17, 2026, 64 min 2 s (6:18:17–7:22:19 p.m. ET). Ubidots stored 54 points each for the CDA's power, temperature, humidity, CPU and memory, and 55 points each for the gateway's CPU, memory and disk. The power-threshold event writes the LED command variable; the run produced 7 complete LED ON/OFF cycles, each forwarded by the gateway and acknowledged by the CDA. Details: [README-PROJECT-FINAL.md](README-PROJECT-FINAL.md).
 
 EOF.

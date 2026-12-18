@@ -18,7 +18,7 @@ How does your implementation work?
 >[!NOTE]
 > Be sure to include the branch (e.g. https://github.com/programming-the-iot/python-components/tree/alpha001).
 
-URL: 
+URL: https://github.com/sohampatwardhan/cda-python-components/tree/labmodule12
 
 ### UML Design Diagram(s)
 
@@ -35,9 +35,23 @@ URL:
 > (e.g. ConfigUtilTest, DataUtilTest, etc). Be sure to include all previous tests, too,
 > since you need to ensure you haven't introduced regressions.
 
-- 
-- 
-- 
+Each module run in its own process (also run in CI):
+
+- `ConfigUtilDefaultTest`
+- `ConfigUtilCustomTest`
+- `SystemCpuUtilTaskTest`
+- `SystemMemUtilTaskTest`
+- `BaseIotDataTest`
+- `SensorDataTest`
+- `ActuatorDataTest`
+- `SystemPerformanceDataTest`
+- `HumiditySensorSimTaskTest`
+- `PressureSensorSimTaskTest`
+- `TemperatureSensorSimTaskTest`
+- `HumidifierActuatorSimTaskTest`
+- `HvacActuatorSimTaskTest`
+- `DataUtilTest`
+- `PowerHeartbeatTest` and `SimulatedLedTest` in `tests/unit/test_Lab12Offline.py` (Lab Module 12)
 
 ### Integration Tests Executed
 
@@ -47,8 +61,16 @@ URL:
 > your code to ensure it's correct. As for the tests you execute, you only need to list each
 > test case below (e.g. SensorSimAdapterManagerTest, DeviceDataManagerTest, etc.)
 
-- 
-- 
-- 
+Lab Module 12 tests:
+
+- Uninterrupted cloud run, December 17, 2026, 64 min 2 s (6:18:17–7:22:19 p.m. ET), CDA and GDA over MQTT with TLS. Ubidots stored 54 points each for power, temperature, humidity, CPU and memory. The CDA reported 27 local HVAC responses (14 ON, 13 OFF), 14 gateway-triggered humidifier responses (7 ON, 7 OFF) and 7 complete cloud-triggered LED ON/OFF cycles. Details: [README-PROJECT-FINAL.md](README-PROJECT-FINAL.md).
+- Two-device routing check: each simulated CDA received its own commands, and the gateway consumed acknowledgments from both.
+
+Regression tests, run against a local Mosquitto broker in verbose mode on December 18, 2026 (also run in CI). The broker log showed the CDA publishing only to `PIOT/constraineddevice001/...` topics and subscribing to `PIOT/constraineddevice001/ActuatorCmd`:
+
+- `MqttClientConnectorTest`
+- `MqttClientControlPacketTest`
+- `DeviceDataManagerWithMqttClientOnlyTest`
+- Lab Module 04 emulator tests, run in CI (headless Sense-Emu on Linux): `SenseHatEmulatorQuickTest`, `HumidityEmulatorTaskTest`, `PressureEmulatorTaskTest`, `TemperatureEmulatorTaskTest`, `HumidifierEmulatorTaskTest`, `HvacEmulatorTaskTest`, `LedDisplayEmulatorTaskTest`, `SensorEmulatorManagerTest`, `ActuatorEmulatorManagerTest`
 
 EOF.

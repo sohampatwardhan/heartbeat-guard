@@ -18,7 +18,7 @@ How does your implementation work?
 >[!NOTE]
 > Be sure to include the branch (e.g. https://github.com/programming-the-iot/python-components/tree/alpha001).
 
-URL: 
+URL: https://github.com/sohampatwardhan/gda-java-components/tree/labmodule12
 
 ### UML Design Diagram(s)
 
@@ -35,9 +35,23 @@ URL:
 > (e.g. ConfigUtilTest, DataUtilTest, etc). Be sure to include all previous tests, too,
 > since you need to ensure you haven't introduced regressions.
 
-- 
-- 
-- 
+Run with `mvn test -Dtest="programmingtheiot.unit.**.*Test,programmingtheiot.gda.**.Lab12*Test"` (also run in CI) – 45 tests:
+
+- `ConfigUtilDefaultTest`
+- `ConfigUtilCustomTest`
+- `ResourceNameTest`
+- `BaseIotDataTest`
+- `SensorDataTest`
+- `ActuatorDataTest`
+- `SystemPerformanceDataTest`
+- `TimeAndValuePayloadDataTest`
+- `DataUtilTest`
+- `SystemCpuUtilTaskTest`
+- `SystemMemUtilTaskTest`
+- `DeviceDataManagerHumidityTest` (Lab Module 10)
+- `LedEnablementMessageListenerTest` (Lab Module 11)
+- `Lab12FreshnessOfflineTest` (Lab Module 12)
+- `Lab12TransportOfflineTest` (Lab Module 12)
 
 ### Integration Tests Executed
 
@@ -47,8 +61,15 @@ URL:
 > your code to ensure it's correct. As for the tests you execute, you only need to list each
 > test case below (e.g. SensorSimAdapterManagerTest, DeviceDataManagerTest, etc.)
 
-- 
-- 
-- 
+Lab Module 12 tests:
+
+- Uninterrupted cloud run, December 17, 2026, 64 min 2 s (6:18:17–7:22:19 p.m. ET). The GDA received the CDA's data over MQTT with TLS, sent telemetry to Ubidots over HTTPS and received cloud commands over MQTT with TLS. Ubidots stored 55 points each for gateway CPU, memory and disk. The gateway logged 436 accepted HTTPS posts and no failed posts or MQTT reconnections. Its humidity rule triggered 14 humidifier commands (7 ON, 7 OFF), and it forwarded 7 complete LED ON/OFF cycles from the Ubidots power event. Details: [README-PROJECT-FINAL.md](README-PROJECT-FINAL.md).
+- Two-device routing check: each simulated CDA received its own commands, and the gateway consumed acknowledgments from both.
+
+Regression tests, run against a local Mosquitto broker in verbose mode on December 18, 2026 (also run in CI), with every broker log check found:
+
+- `MqttClientConnectorTest`, including `testIncomingMessageCanPublishWithoutDeadlock`, which now sends its reading on a device topic
+- `MqttClientControlPacketTest`
+- `DeviceDataManagerNoCommsTest`
 
 EOF.
